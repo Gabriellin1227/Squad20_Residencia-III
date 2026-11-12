@@ -1,5 +1,5 @@
 name: Sync upstream and deploy frontend
-run-name: Sync main and publish frontend
+run-name: Sync main and publish gestor and motorista
 
 on:
   schedule:
@@ -21,29 +21,38 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Compare upstream and mirror
-        id: version
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          upstream_sha=$(gh api repos/Levi-Fabricio/Squad20_Residencia-III/commits/main --jq .sha)
-          mirror_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          echo "sha=$upstream_sha" >> "$GITHUB_OUTPUT"
-          if [[ "$upstream_sha" != "$mirror_sha" || "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo 'No upstream changes; keeping the current deployment.' >> "$GITHUB_STEP_SUMMARY"
-          fi
-
       - uses: actions/checkout@v5
-        if: steps.version.outputs.run == 'true'
         with:
-          repository: Levi-Fabricio/Squad20_Residencia-III
-          ref: ${{ steps.version.outputs.sha }}
+          ref: main
+          fetch-depth: 0
           path: source
           persist-credentials: false
+
+      - name: Prepare upstream merge without rewriting history
+        id: version
+        working-directory: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          upstream_sha=$(gh api repos/Squad20-SIVOF/Squad20_Residencia-III/commits/main --jq .sha)
+          git remote add upstream https://github.com/Squad20-SIVOF/Squad20_Residencia-III.git
+          git fetch upstream "$upstream_sha"
+          if git merge-base --is-ancestor "$upstream_sha" HEAD; then
+            if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+              echo 'run=true' >> "$GITHUB_OUTPUT"
+            else
+              echo 'run=false' >> "$GITHUB_OUTPUT"
+              echo 'No upstream changes; keeping the current deployment.' >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git merge --no-edit "$upstream_sha"
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          fi
+          echo "Upstream commit: $upstream_sha" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/setup-node@v5
         if: steps.version.outputs.run == 'true'
@@ -75,35 +84,43 @@ jobs:
           npx playwright install --with-deps chromium
           npm run test:e2e
 
-      - name: Update mirror without rewriting history
+      - name: Update fork main with the validated merge
         if: steps.version.outputs.run == 'true'
+        working-directory: source
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ steps.version.outputs.sha }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/git/refs/heads/main" --method PATCH -f "sha=$SOURCE_SHA" -F force=false
-          echo "Validated upstream commit: $SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+          gh auth setup-git
+          git push origin HEAD:refs/heads/main
+          echo "Validated fork commit: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Publish to the existing Vercel project
+      - name: Publish the Vercel projects
         if: steps.version.outputs.run == 'true'
-        working-directory: source/frontend
+        working-directory: source
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-          VITE_API_URL: https://frotamanager-api.onrender.com
+          GESTOR_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          MOTORISTA_PROJECT_ID: ${{ vars.VERCEL_MOTORISTA_PROJECT_ID }}
         run: |
           set -euo pipefail
-          if [[ -z "$VERCEL_TOKEN" || -z "$VERCEL_ORG_ID" || -z "$VERCEL_PROJECT_ID" ]]; then
-            echo '::warning::Synchronization is ready; configure VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID to enable publication.'
-            echo 'Deployment pending: missing Vercel credentials or project identifiers.' >> "$GITHUB_STEP_SUMMARY"
+          if [[ -z "$VERCEL_TOKEN" || -z "$VERCEL_ORG_ID" ]]; then
+            echo '::warning::Configure VERCEL_TOKEN and VERCEL_ORG_ID for CLI publication. Git-connected projects remain independent.'
             exit 0
           fi
-          npm run build:gestor
-          node -e 'require("node:fs").writeFileSync("dist/gestor/vercel.json",JSON.stringify({framework:null,rewrites:[{source:"/(.*)",destination:"/index.html"}]}))'
-          publish_dir=$(mktemp -d)
-          cp -R dist/gestor/. "$publish_dir/"
-          cd "$publish_dir"
-          npm exec --yes --package=vercel@65.2.0 -- vercel deploy --prod --yes --token="$VERCEL_TOKEN" > deployment-url.txt
-          cat deployment-url.txt >> "$GITHUB_STEP_SUMMARY"
+          for app in gestor motorista; do
+            if [[ "$app" == gestor ]]; then
+              project_id="$GESTOR_PROJECT_ID"
+            else
+              project_id="$MOTORISTA_PROJECT_ID"
+            fi
+            if [[ -z "$project_id" ]]; then
+              echo "::warning::Project identifier missing for $app; CLI publication skipped."
+              continue
+            fi
+            export VERCEL_PROJECT_ID="$project_id"
+            npm exec --yes --package=vercel@65.2.0 -- vercel deploy --prod --yes --token="$VERCEL_TOKEN" > "deployment-$app.txt"
+            echo "$app deployment:" >> "$GITHUB_STEP_SUMMARY"
+            cat "deployment-$app.txt" >> "$GITHUB_STEP_SUMMARY"
+          done
