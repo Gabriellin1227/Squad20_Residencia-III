@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: frotamanager-gps-demo
+    runtime: node
+    plan: free
+    branch: feat/gp-tracker-functional
+    rootDir: backend
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
