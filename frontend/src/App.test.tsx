@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { AppRoutes } from './App'
 
 // Expõe a URL atual para conferir redirecionamentos.
@@ -21,6 +21,24 @@ beforeEach(() => {
   localStorage.clear()
 })
 
+afterEach(() => {
+  delete document.documentElement.dataset.theme
+})
+
+test('alterna o tema pelo menu e salva a preferência', async () => {
+  const user = userEvent.setup()
+  renderAt('/')
+
+  await user.click(screen.getByRole('button', { name: /abrir menu/i }))
+  await user.click(screen.getByRole('button', { name: 'Modo escuro' }))
+  expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+  expect(localStorage.getItem('sivof:tema')).toBe('dark')
+
+  await user.click(screen.getByRole('button', { name: 'Modo claro' }))
+  expect(document.documentElement).toHaveAttribute('data-theme', 'light')
+  expect(localStorage.getItem('sivof:tema')).toBe('light')
+})
+
 test('renderiza a página de login em /login', () => {
   renderAt('/login')
 
@@ -31,11 +49,9 @@ test('renderiza a página de login em /login', () => {
 test('renderiza o início dentro do menu lateral', async () => {
   renderAt('/')
 
-  expect(
-    screen.getByRole('heading', { name: /bem-vindo ao frotamanager/i }),
-  ).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Dashboard Principal' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /abrir menu/i })).toBeInTheDocument()
-  expect(await screen.findByText(/motoristas ativos/i)).toBeInTheDocument()
+  expect(await screen.findByText('Veículos disponíveis')).toBeInTheDocument()
 })
 
 test('renderiza a página de perfil em /perfil', async () => {
@@ -47,6 +63,18 @@ test('renderiza a página de perfil em /perfil', async () => {
   expect(screen.queryByText(/módulo em construção/i)).not.toBeInTheDocument()
 })
 
+test('abre o formulário de Atendimento SVO pelo Painel de Viagens', async () => {
+  const user = userEvent.setup()
+  renderAt('/viagens')
+
+  await user.click(await screen.findByRole('link', { name: 'Iniciar atendimento' }))
+  expect(screen.getByRole('heading', { name: 'Atendimento SVO', level: 1 })).toBeVisible()
+  expect(screen.getByRole('textbox', { name: 'Endereço de origem' })).toBeVisible()
+
+  await user.click(screen.getByRole('link', { name: /Voltar para o Painel de Viagens/ }))
+  expect(await screen.findByRole('heading', { name: 'Painel de Viagens' })).toBeVisible()
+})
+
 test('navega pelo menu lateral e marca o item ativo', async () => {
   const user = userEvent.setup()
   renderAt('/')
@@ -56,7 +84,7 @@ test('navega pelo menu lateral e marca o item ativo', async () => {
   await user.click(screen.getByRole('link', { name: 'Viagens' }))
 
   expect(
-    screen.getByRole('heading', { level: 1, name: 'Solicitar Veículo' }),
+    await screen.findByRole('heading', { level: 1, name: 'Painel de Viagens' }),
   ).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: /abrir menu/i }))
   expect(screen.getByRole('link', { name: 'Viagens' })).toHaveAttribute(
@@ -66,18 +94,25 @@ test('navega pelo menu lateral e marca o item ativo', async () => {
   expect(screen.queryByText(/módulo em construção/i)).not.toBeInTheDocument()
 })
 
-test('mantém a página provisória nos módulos ainda não implementados', async () => {
+test('abre a exportação de relatórios implementada', async () => {
+  localStorage.setItem(
+    'frotamanager.dev.feature-flags',
+    JSON.stringify({ gestor_relatorios: true }),
+  )
   const user = userEvent.setup()
   renderAt('/')
 
   await user.click(screen.getByRole('button', { name: /abrir menu/i }))
   await user.click(screen.getByRole('link', { name: 'Relatórios' }))
 
-  expect(screen.getByRole('heading', { name: 'Relatórios' })).toBeInTheDocument()
-  expect(screen.getByText(/módulo em construção/i)).toBeInTheDocument()
+  expect(
+    screen.getByRole('heading', { name: 'Exportação de Relatórios' }),
+  ).toBeInTheDocument()
+  expect(screen.getByText(/Gere arquivos gerenciais por período/i)).toBeInTheDocument()
+  expect(screen.queryByText(/módulo em construção/i)).not.toBeInTheDocument()
 })
 
-test('/viagens redireciona para a solicitação enquanto o Painel não existe', async () => {
+test('/viagens abre o Painel de Viagens, sem redirecionar', async () => {
   const user = userEvent.setup()
   render(
     <MemoryRouter initialEntries={['/', '/viagens']} initialIndex={1}>
@@ -87,10 +122,10 @@ test('/viagens redireciona para a solicitação enquanto o Painel não existe', 
   )
 
   expect(
-    screen.getByRole('heading', { level: 1, name: 'Solicitar Veículo' }),
+    await screen.findByRole('heading', { level: 1, name: 'Painel de Viagens' }),
   ).toBeInTheDocument()
   expect(screen.getByRole('status', { name: 'URL atual' })).toHaveTextContent(
-    '/viagens/solicitar',
+    /^\/viagens$/,
   )
   await user.click(screen.getByRole('button', { name: /abrir menu/i }))
   expect(screen.getByRole('link', { name: 'Viagens' })).toHaveAttribute(
@@ -99,9 +134,13 @@ test('/viagens redireciona para a solicitação enquanto o Painel não existe', 
   )
 })
 
-test('o acompanhamento da rota também marca Viagens no menu', async () => {
+test('marca Viagens no menu ao abrir o monitoramento', async () => {
   const user = userEvent.setup()
-  renderAt('/viagens/qualquer-id')
+  localStorage.setItem(
+    'frotamanager.dev.feature-flags',
+    JSON.stringify({ gestor_route_monitoring: true }),
+  )
+  renderAt('/viagens/monitoramento')
 
   await user.click(screen.getByRole('button', { name: /abrir menu/i }))
   expect(screen.getByRole('link', { name: 'Viagens' })).toHaveAttribute(
@@ -110,8 +149,8 @@ test('o acompanhamento da rota também marca Viagens no menu', async () => {
   )
 })
 
-test('mostra a página 404 para rotas desconhecidas', () => {
-  renderAt('/rota-que-nao-existe')
+test.each(['/rota-que-nao-existe'])('mostra a página 404 em %s', (path) => {
+  renderAt(path)
 
   expect(
     screen.getByRole('heading', { name: /página não encontrada/i }),

@@ -4,33 +4,61 @@
   display: flex;
   flex-direction: column;
   gap: $space-4;
+  padding: 0;
+  margin: 0;
+  list-style: none;
 }
 
 .item {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
   gap: $space-1;
 }
 
-.type {
-  margin-bottom: $space-2;
+.heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $space-2;
 }
 
 .description {
   font-size: $font-size-small;
   font-weight: 600;
+  color: $color-text;
+  overflow-wrap: anywhere;
 }
 
 .meta {
   font-size: $font-size-xsmall;
   color: $color-text-muted;
+  overflow-wrap: anywhere;
 }
 
 .cost {
-  margin-top: $space-1;
-  font-size: 1.25rem;
-  font-weight: 700;
+  font-size: $font-size-body;
+  font-weight: 600;
+  color: $color-text;
+}
+
+.estimate {
+  font-weight: 400;
+}
+
+.note {
+  margin-top: auto;
+  color: $color-text-muted;
+  font-size: $font-size-xsmall;
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: $touch-target;
+  font-size: $font-size-small;
+  font-weight: 600;
+  color: $color-primary;
 }
 
 .empty {

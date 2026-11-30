@@ -1,4 +1,4 @@
-import { ButtonLink } from '@/components/ButtonLink'
+import { Button } from '@/components/Button'
 import { SelectField } from '@/components/SelectField'
 import type { SelectOption } from '@/components/SelectField'
 import { TextField } from '@/components/TextField'
@@ -38,10 +38,9 @@ export function DriverToolbar({
   onFleetChange,
 }: DriverToolbarProps) {
   return (
-    <Toolbar>
+    <Toolbar label="Filtrar motoristas">
       <TextField
         label="Buscar motoristas"
-        isLabelHidden
         type="search"
         placeholder="Buscar por nome ou CNH..."
         value={search}
@@ -50,33 +49,19 @@ export function DriverToolbar({
       />
       <SelectField
         label="Filtrar por status"
-        isLabelHidden
         value={status}
         options={STATUS_OPTIONS}
         onChange={onStatusChange}
       />
       <SelectField
         label="Filtrar por frota"
-        isLabelHidden
         value={fleet}
         options={FLEET_OPTIONS}
         onChange={onFleetChange}
       />
-      <ButtonLink
-        to="/motoristas/novo"
-        iconStart={
-          <svg viewBox="0 0 16 16" width="16" height="16">
-            <path
-              d="M8 3v10M3 8h10"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-            />
-          </svg>
-        }
-      >
-        Novo Motorista
-      </ButtonLink>
+      <Button variant="primary" onClick={() => {}}>
+        Filtrar
+      </Button>
     </Toolbar>
   )
 }

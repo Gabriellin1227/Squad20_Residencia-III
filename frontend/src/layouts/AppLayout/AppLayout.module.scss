@@ -1,16 +1,32 @@
+@use 'sass:map';
 @use '../../styles/tokens' as *;
 @use '../../styles/mixins' as *;
 @use '../../styles/breakpoints' as *;
 
 // Base (xs): barra superior fixa com menu recolhível.
-// lg+: a mesma estrutura vira uma sidebar fixa à esquerda.
+// lg+: a mesma estrutura vira uma sidebar fixa à esquerda, que pode ser
+// recolhida para mostrar só os ícones (.layoutCollapsed).
 
 .layout {
+  --menu-duration: 260ms;
+  --menu-easing: cubic-bezier(0.25, 0.8, 0.25, 1);
+
   min-height: 100dvh;
 
   @include up(lg) {
     display: grid;
     grid-template-columns: $sidebar-width minmax(0, 1fr);
+    transition: grid-template-columns var(--menu-duration) var(--menu-easing);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    --menu-duration: 0ms;
+  }
+}
+
+.layoutCollapsed {
+  @include up(lg) {
+    grid-template-columns: $sidebar-collapsed-width minmax(0, 1fr);
   }
 }
 
@@ -18,7 +34,7 @@
   position: sticky;
   top: 0;
   z-index: 10;
-  color: $color-surface;
+  color: $color-on-navy;
   background-color: $color-primary-dark;
 
   @include up(lg) {
@@ -33,18 +49,34 @@
   align-items: center;
   justify-content: space-between;
   gap: $space-2;
-  padding: $space-2 0.75rem;
+  padding: $space-2 $space-gutter-xs;
   padding-top: calc(#{$space-2} + env(safe-area-inset-top));
 
   @include up(lg) {
-    padding: $space-4 $space-3;
+    position: relative;
+    min-height: calc(2 * #{$space-4} + #{$touch-target});
+    align-items: flex-start;
+    padding: calc(#{$space-4} + (#{$touch-target} - #{$sidebar-logo-size}) / 2)
+      calc(#{$touch-target} + 2 * #{$space-2}) $space-3 $space-3;
+    transition:
+      min-height var(--menu-duration) var(--menu-easing),
+      padding var(--menu-duration) var(--menu-easing);
+  }
+
+  .layoutCollapsed & {
+    @include up(lg) {
+      min-height: calc(
+        #{$space-4} + #{$sidebar-logo-size} + #{$space-2} + #{$touch-target} + #{$space-3}
+      );
+      padding-inline: calc((#{$sidebar-collapsed-width} - #{$sidebar-logo-size}) / 2) 0;
+    }
   }
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: $space-gutter-xs;
   min-width: 0;
 }
 
@@ -53,39 +85,58 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: $sidebar-logo-size;
+  height: $sidebar-logo-size;
   font-size: $font-size-small;
   font-weight: 700;
-  background-color: $color-primary;
-  border-radius: 50%;
+  color: $color-on-primary;
+  background-color: $color-primary-fill;
+  border-radius: $radius-full;
 }
 
 .brandText {
   display: flex;
   flex-direction: column;
   min-width: 0;
+
+  @include up(lg) {
+    overflow: hidden;
+    transition:
+      opacity var(--menu-duration) var(--menu-easing),
+      transform var(--menu-duration) var(--menu-easing);
+  }
+
+  .layoutCollapsed & {
+    @include up(lg) {
+      opacity: 0;
+      transform: translateX(-0.375rem);
+    }
+  }
 }
 
 .brandName {
-  font-weight: 500;
-  line-height: 1.2;
+  font-weight: 600;
+  line-height: $line-height-heading;
+  white-space: nowrap;
 }
 
 .brandTagline {
   font-size: $font-size-xsmall;
   line-height: $line-height-small;
   color: $color-sidebar-text;
+  white-space: nowrap;
 }
 
-.menuToggle {
+.menuToggle,
+.collapseToggle {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   width: $touch-target;
   height: $touch-target;
   padding: 0;
-  color: $color-surface;
+  color: $color-on-navy;
   background: none;
   border: 0;
   border-radius: $radius-md;
@@ -97,13 +148,43 @@
   &:focus-visible {
     outline-color: $color-warning;
   }
+}
 
+.menuToggle {
   @include up(lg) {
     display: none;
   }
 }
 
-// Painel (navegação + usuário): recolhido no mobile.
+// O recolhimento só existe na sidebar do desktop.
+.collapseToggle {
+  display: none;
+
+  @include up(lg) {
+    position: absolute;
+    top: $space-4;
+    right: $space-2;
+    display: inline-flex;
+    transition:
+      top var(--menu-duration) var(--menu-easing),
+      right var(--menu-duration) var(--menu-easing);
+  }
+
+  .layoutCollapsed & {
+    @include up(lg) {
+      top: calc(#{$space-4} + #{$sidebar-logo-size} + #{$space-2});
+      right: calc((#{$sidebar-collapsed-width} - #{$touch-target}) / 2);
+    }
+  }
+}
+
+.icon {
+  flex-shrink: 0;
+  width: $icon-size;
+  height: $icon-size;
+}
+
+// Painel (navegação + rodapé): recolhido no mobile.
 .panel {
   display: none;
   position: absolute;
@@ -114,7 +195,7 @@
   justify-content: space-between;
   gap: $space-4;
   height: calc(100dvh - 3.75rem - env(safe-area-inset-top)); // 3.75rem = altura da barra
-  padding: $space-2 0.75rem;
+  padding: $space-2 $space-gutter-xs;
   padding-bottom: calc(#{$space-3} + env(safe-area-inset-bottom));
   overflow-y: auto;
   background-color: $color-primary-dark;
@@ -125,13 +206,45 @@
     position: static;
     flex: 1;
     height: auto;
-    padding: $space-2 $space-2 $space-4;
+    padding: 0 $space-2 $space-4;
     box-shadow: none;
+  }
+
+  // Recolhido, o painel deixa as dicas (tooltips) passarem da borda.
+  .layoutCollapsed & {
+    @include up(lg) {
+      overflow: visible;
+    }
   }
 }
 
 .panelOpen {
   display: flex;
+}
+
+@media (width < #{map.get($breakpoints, lg)}) {
+  .panel {
+    opacity: 0;
+    transform: translateY(-0.75rem);
+    pointer-events: none;
+    interactivity: inert;
+    transition:
+      opacity var(--menu-duration) var(--menu-easing),
+      transform var(--menu-duration) var(--menu-easing),
+      display var(--menu-duration) allow-discrete;
+  }
+
+  .panelOpen {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+    interactivity: auto;
+
+    @starting-style {
+      opacity: 0;
+      transform: translateY(-0.75rem);
+    }
+  }
 }
 
 .navList {
@@ -140,9 +253,11 @@
   gap: $space-1;
 }
 
-.navItem {
+.navItem,
+.footerItem {
   display: flex;
   align-items: center;
+  gap: $space-gutter-xs;
   width: 100%;
   min-height: $list-item-height;
   padding: 0 $space-3;
@@ -155,71 +270,241 @@
   border-radius: $radius-md;
   text-decoration: none;
 
-  @include hover {
-    color: $color-surface;
-    background-color: $color-sidebar-hover;
-  }
-
   &:focus-visible {
     outline-color: $color-warning;
     outline-offset: -2px;
   }
 
-  &[aria-disabled='true'] {
-    cursor: default;
-  }
-
   @include up(lg) {
     min-height: $touch-target;
+    transition:
+      padding var(--menu-duration) var(--menu-easing),
+      gap var(--menu-duration) var(--menu-easing);
+  }
+
+  .layoutCollapsed & {
+    @include up(lg) {
+      gap: 0;
+      padding-inline: calc(
+          (#{$sidebar-collapsed-width} - 2 * #{$space-2} - #{$icon-size} - 4px) / 2
+        )
+        0;
+    }
+  }
+}
+
+.navItem {
+  @include hover {
+    color: $color-on-navy;
+    background-color: $color-sidebar-hover;
   }
 }
 
 .navItemActive {
   font-weight: 600;
-  color: $color-surface;
-  background-color: $color-primary;
+  color: $color-on-primary;
+  background-color: $color-primary-fill;
   border-left-color: $color-warning;
 
   @include hover {
-    background-color: $color-primary;
+    color: $color-on-primary;
+    background-color: $color-primary-fill;
+  }
+}
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: $space-1;
+}
+
+.footerItem {
+  margin: 0;
+}
+
+button.footerItem {
+  @include hover {
+    color: $color-on-navy;
+    background-color: $color-sidebar-hover;
+  }
+}
+
+.footerItemStrong {
+  font-weight: 600;
+  color: $color-on-navy;
+}
+
+.iconWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.badge {
+  position: absolute;
+  top: -$space-2;
+  right: -$space-2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: $sidebar-badge-size;
+  height: $sidebar-badge-size;
+  padding: 0 $space-1;
+  font-size: $font-size-xsmall;
+  font-weight: 700;
+  line-height: 1;
+  color: $color-navy;
+  background-color: $color-accent-yellow;
+  border-radius: $radius-full;
+}
+
+.visuallyHidden {
+  @include visually-hidden;
+}
+
+.label {
+  min-width: 0;
+
+  @include up(lg) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition:
+      opacity var(--menu-duration) var(--menu-easing),
+      transform var(--menu-duration) var(--menu-easing);
+  }
+
+  .layoutCollapsed & {
+    @include up(lg) {
+      opacity: 0;
+      transform: translateX(-0.375rem);
+    }
+  }
+}
+
+.hasTooltip {
+  position: relative;
+
+  @include up(lg) {
+    &::after {
+      position: absolute;
+      top: 50%;
+      left: calc(100% + #{$space-2});
+      z-index: 20;
+      padding: $space-1 $space-2;
+      font-size: $font-size-xsmall;
+      font-weight: 500;
+      color: $color-on-navy;
+      white-space: nowrap;
+      background-color: $color-navy-mid;
+      border-radius: $radius-sm;
+      box-shadow: $shadow-drawer;
+      visibility: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-50%);
+      transition: opacity var(--menu-duration) var(--menu-easing);
+    }
+
+    .layoutCollapsed &::after {
+      content: attr(data-tooltip) / '';
+    }
+
+    .layoutCollapsed &:is(:hover, :focus-visible)::after {
+      visibility: visible;
+      opacity: 1;
+    }
   }
 }
 
 .userBox {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
+  align-items: stretch;
+  gap: $space-gutter-xs;
   padding: $space-2 $space-3;
+
+  @include up(lg) {
+    position: relative;
+    min-height: calc(2 * #{$space-2} + #{$sidebar-avatar-size});
+    transition: min-height var(--menu-duration) var(--menu-easing);
+  }
+
+  .layoutCollapsed & {
+    @include up(lg) {
+      min-height: calc(
+        2 * #{$space-2} + #{$sidebar-avatar-size} + #{$space-1} + #{$icon-size}
+      );
+    }
+  }
 }
 
-.avatar {
-  flex-shrink: 0;
-  width: 2.25rem;
-  height: 2.25rem;
-  background-color: $color-sidebar-text;
-  border-radius: 50%;
+.userBox .avatar {
+  width: $sidebar-avatar-size;
+  height: $sidebar-avatar-size;
+  font-size: $font-size-xsmall;
+  color: $color-heading;
+  background-color: $color-card;
+  border: 0;
 }
 
 .userText {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  min-width: 0;
+
+  @include up(lg) {
+    position: absolute;
+    top: $space-2;
+    right: $space-2;
+    left: calc(#{$space-3} + #{$sidebar-avatar-size} + #{$space-gutter-xs});
+    transition:
+      top var(--menu-duration) var(--menu-easing),
+      left var(--menu-duration) var(--menu-easing);
+  }
+
+  .layoutCollapsed & {
+    @include up(lg) {
+      top: calc(#{$space-2} + #{$sidebar-avatar-size} + #{$space-1});
+      left: $space-3;
+    }
+  }
 }
 
 .userName {
   font-size: $font-size-small;
   font-weight: 600;
+  line-height: $line-height-small;
+
+  @include up(lg) {
+    max-width: 100%;
+    max-height: 1.25rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition:
+      opacity var(--menu-duration) var(--menu-easing),
+      max-height var(--menu-duration) var(--menu-easing);
+  }
+
+  .layoutCollapsed & {
+    @include up(lg) {
+      max-height: 0;
+      opacity: 0;
+    }
+  }
 }
 
 .logout {
+  display: inline-flex;
+  align-items: center;
   min-width: $touch-target;
-  min-height: $touch-target;
   padding: 0;
   font-size: $font-size-small;
   color: $color-logout;
   text-align: left;
   background: none;
   border: 0;
+  border-radius: $radius-md;
 
   @include hover {
     text-decoration: underline;
@@ -228,11 +513,43 @@
   &:focus-visible {
     outline-color: $color-warning;
   }
+
+  @include up(lg) {
+    max-width: 100%;
+  }
+
+  .layoutCollapsed & {
+    @include up(lg) {
+      padding-inline-start: calc((#{$touch-target} - #{$icon-size}) / 2);
+    }
+  }
+}
+
+.logoutIcon {
+  display: none;
+
+  @include up(lg) {
+    display: block;
+    flex-shrink: 0;
+    width: 0;
+    height: $icon-size;
+    opacity: 0;
+    transition:
+      width var(--menu-duration) var(--menu-easing),
+      opacity var(--menu-duration) var(--menu-easing);
+  }
+
+  .layoutCollapsed & {
+    @include up(lg) {
+      width: $icon-size;
+      opacity: 1;
+    }
+  }
 }
 
 .main {
   min-width: 0;
-  padding: $space-4 0.75rem;
+  padding: $space-4 $space-gutter-xs;
   padding-bottom: calc(#{$space-5} + env(safe-area-inset-bottom));
 
   @include up(md) {

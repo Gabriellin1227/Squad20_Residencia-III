@@ -1,10 +1,11 @@
+import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/Button'
 import { SelectField } from '@/components/SelectField'
 import type { SelectOption } from '@/components/SelectField'
 import { TextField } from '@/components/TextField'
+import { Toolbar } from '@/components/Toolbar'
 import type { FleetFilter, VehicleStatusFilter } from '../../types'
 import { VEHICLE_STATUS_LABEL } from '../VehicleStatusBadge'
-import styles from './VehicleToolbar.module.scss'
 
 const STATUS_OPTIONS: SelectOption<VehicleStatusFilter>[] = [
   { value: 'todos', label: 'Status: Todos' },
@@ -23,73 +24,48 @@ const FLEET_OPTIONS: SelectOption<FleetFilter>[] = [
   { value: 'Operacional', label: 'Frota: Operacional' },
 ]
 
-export interface VehicleToolbarProps {
+export interface VehicleFilterValues {
   search: string
   status: VehicleStatusFilter
   fleet: FleetFilter
-  onSearchChange: (value: string) => void
-  onStatusChange: (value: VehicleStatusFilter) => void
-  onFleetChange: (value: FleetFilter) => void
-  onCreate: () => void
-  canManage?: boolean
 }
 
-export function VehicleToolbar({
-  search,
-  status,
-  fleet,
-  onSearchChange,
-  onStatusChange,
-  onFleetChange,
-  onCreate,
-  canManage = true,
-}: VehicleToolbarProps) {
+export interface VehicleToolbarProps extends VehicleFilterValues {
+  onApply: (values: VehicleFilterValues) => void
+}
+
+/** Os filtros só valem ao clicar em "Filtrar" (ou Enter), como no protótipo. */
+export function VehicleToolbar({ search, status, fleet, onApply }: VehicleToolbarProps) {
+  const [draft, setDraft] = useState<VehicleFilterValues>({ search, status, fleet })
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    onApply(draft)
+  }
+
   return (
-    <search className={styles.toolbar}>
+    <Toolbar label="Filtrar veículos" onSubmit={handleSubmit}>
       <TextField
-        className={styles.search}
-        label="Buscar veículos"
-        isLabelHidden
+        label="Modelo / Placa"
         type="search"
         placeholder="Buscar por identificação, modelo ou placa..."
-        value={search}
-        onChange={onSearchChange}
+        value={draft.search}
+        onChange={(value) => setDraft((current) => ({ ...current, search: value }))}
         autoComplete="off"
       />
       <SelectField
-        className={styles.filter}
-        label="Filtrar por status"
-        isLabelHidden
-        value={status}
+        label="Status"
+        value={draft.status}
         options={STATUS_OPTIONS}
-        onChange={onStatusChange}
+        onChange={(value) => setDraft((current) => ({ ...current, status: value }))}
       />
       <SelectField
-        className={styles.filter}
-        label="Filtrar por frota"
-        isLabelHidden
-        value={fleet}
+        label="Frota"
+        value={draft.fleet}
         options={FLEET_OPTIONS}
-        onChange={onFleetChange}
+        onChange={(value) => setDraft((current) => ({ ...current, fleet: value }))}
       />
-      {canManage && (
-        <Button
-          className={styles.createButton}
-          onClick={onCreate}
-          iconStart={
-            <svg viewBox="0 0 16 16" width="16" height="16">
-              <path
-                d="M8 3v10M3 8h10"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-              />
-            </svg>
-          }
-        >
-          Cadastrar Novo
-        </Button>
-      )}
-    </search>
+      <Button type="submit">Filtrar</Button>
+    </Toolbar>
   )
 }

@@ -118,3 +118,56 @@ export interface RequestTrackingResponse {
   veiculo: { modelo: string; placa: string }
   ponto_embarque: { endereco: string; instrucoes: string }
 }
+
+// ---------- Atribuição de veículo e motorista ----------
+
+/** Resumo da solicitação exibido na tela de atribuição; `null` = a API não informa. */
+export interface AssignmentRequestSummary {
+  id: string
+  code: string
+  sector: string | null
+  origin: string | null
+  destination: string | null
+  cargo: string | null
+  stops: string[] | null
+}
+
+export interface TripAssignment {
+  requestId: string
+  vehicleId: string
+  driverId: string
+}
+
+// ---------- Painel de Viagens ----------
+
+export const TRACKED_TRIP_STATUSES = [
+  'em_viagem',
+  'a_caminho',
+  'atrasada',
+  'programada',
+] as const
+export type TrackedTripStatus = (typeof TRACKED_TRIP_STATUSES)[number]
+
+/** Viagem exibida em "Viagens em acompanhamento"; abre em /viagens/:id. */
+export interface TrackedTrip {
+  id: string
+  routeCode: string // ex.: "101"
+  plate: string
+  driverName: string
+  origin: string
+  destination: string
+  status: TrackedTripStatus
+  delayMinutes: number // só conta quando status = 'atrasada'
+}
+
+/** Resposta planejada de GET /viagens/acompanhamento (ainda não existe no backend). */
+export interface TrackedTripResponse {
+  id: string
+  codigo_rota: number
+  placa: string
+  motorista_nome: string
+  origem: string
+  destino: string
+  status: string
+  atraso_min: number | null
+}

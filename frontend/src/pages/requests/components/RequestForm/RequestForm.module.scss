@@ -7,6 +7,10 @@
   @include request-fields;
 }
 
+.notice {
+  margin-bottom: $space-3;
+}
+
 .fields {
   display: flex;
   flex-direction: column;
@@ -22,13 +26,6 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: $space-3;
-}
-
-.helper {
-  display: block;
-  margin-top: -$space-2;
-  font-size: $font-size-xsmall;
-  color: $color-text-muted;
 }
 
 .flag {

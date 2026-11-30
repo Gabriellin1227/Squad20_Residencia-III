@@ -1,0 +1,39 @@
+@use '@/styles/tokens' as *;
+
+.table {
+  > table {
+    min-width: 54rem;
+    table-layout: fixed;
+  }
+
+  :is(th, td):nth-child(2) {
+    width: 7.5rem;
+  }
+
+  :is(th, td):nth-child(3) {
+    width: 3.5rem;
+    text-align: center;
+  }
+
+  :is(th, td):nth-child(4) {
+    width: 9rem;
+  }
+
+  thead th:nth-child(5) {
+    white-space: normal;
+  }
+
+  :is(th, td):nth-child(6) {
+    width: 7rem;
+  }
+
+  :is(th, td):last-child {
+    width: calc(
+      3 * var(--table-action-min-width) + 2 * (#{$space-2} + #{$space-gutter-xs})
+    );
+  }
+
+  td:last-child > div {
+    width: 100%;
+  }
+}

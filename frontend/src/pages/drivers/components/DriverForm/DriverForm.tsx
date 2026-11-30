@@ -1,3 +1,13 @@
+import { useId, type ComponentProps, type ReactNode } from 'react'
+import {
+  CalendarDays,
+  Check,
+  CircleCheck,
+  Info,
+  Mail,
+  Phone,
+  ShieldAlert,
+} from 'lucide-react'
 import { useVehicles } from '@/pages/vehicles/hooks/useVehicles'
 import { DriverVehiclesField } from '../DriverVehiclesField/DriverVehiclesField'
 import { DRIVER_FLEETS } from '../../types'
@@ -22,14 +32,28 @@ const CATEGORY_OPTIONS: SelectOption<CnhCategory | ''>[] = [
 
 const fieldId = (field: string) => `${DRIVER_FIELD_ID_PREFIX}${field}`
 
+function FieldWithIcon({
+  icon,
+  ...props
+}: ComponentProps<typeof TextField> & { icon: ReactNode }) {
+  return (
+    <div className={styles.withIcon}>
+      <TextField {...props} />
+      <span className={styles.fieldIcon} aria-hidden="true">
+        {icon}
+      </span>
+    </div>
+  )
+}
+
 export interface DriverFormProps {
-  /** Motorista em edição; sem ele o formulário é de cadastro. */
   initial?: Driver | undefined
   onSubmit: (input: DriverInput) => Promise<void>
   onCancel: () => void
 }
 
 export function DriverForm({ initial, onSubmit, onCancel }: DriverFormProps) {
+  const sectionId = useId()
   const form = useDriverForm(initial, onSubmit)
   const vehiclesRequest = useVehicles()
   const { values, errors, setField } = form
@@ -48,15 +72,21 @@ export function DriverForm({ initial, onSubmit, onCancel }: DriverFormProps) {
   return (
     <form
       onSubmit={form.handleSubmit}
+      autoComplete="off"
       noValidate
       className={styles.form}
       aria-busy={form.isSubmitting}
     >
       <fieldset disabled={form.isSubmitting} className={styles.section}>
         <Card className={styles.card}>
-          <Alert variant="info">
-            Os dados serão validados antes de salvar o cadastro.
-            <span className={styles.required}>* Campos obrigatórios</span>
+          <Alert variant="info" className={styles.notice}>
+            <span className={styles.noticeRow}>
+              <span className={styles.noticeText}>
+                <Info size={16} aria-hidden="true" />
+                Os dados serão validados antes de salvar o cadastro.
+              </span>
+              <strong>* Campos obrigatórios</strong>
+            </span>
           </Alert>
 
           {(form.hasErrors || form.submitError) && (
@@ -73,9 +103,16 @@ export function DriverForm({ initial, onSubmit, onCancel }: DriverFormProps) {
                 onChange={(photo) => setField('photo', photo)}
               />
             </aside>
+
             <div className={styles.sections}>
-              <fieldset className={styles.section}>
-                <legend className={styles.legend}>Dados pessoais</legend>
+              <section
+                className={styles.section}
+                aria-labelledby={`${sectionId}-personal`}
+              >
+                <div className={styles.sectionHeader}>
+                  <h2 id={`${sectionId}-personal`}>Dados pessoais</h2>
+                  <span className={styles.sectionHint}>Identificação e contato</span>
+                </div>
                 <div className={styles.grid2}>
                   <TextField
                     id={fieldId('name')}
@@ -86,8 +123,9 @@ export function DriverForm({ initial, onSubmit, onCancel }: DriverFormProps) {
                     isInvalid={!!errors.name}
                     errorMessage={errors.name}
                   />
-                  <TextField
+                  <FieldWithIcon
                     id={fieldId('cpf')}
+                    icon={<CircleCheck size={16} />}
                     label="CPF *"
                     inputMode="numeric"
                     placeholder="000.000.000-00"
@@ -96,9 +134,10 @@ export function DriverForm({ initial, onSubmit, onCancel }: DriverFormProps) {
                     isInvalid={!!errors.cpf}
                     errorMessage={errors.cpf}
                   />
-                  <TextField
+                  <FieldWithIcon
                     id={fieldId('phone')}
-                    label="Telefone"
+                    icon={<Phone size={16} />}
+                    label="Telefone *"
                     type="tel"
                     placeholder="(79) 00000-0000"
                     value={values.phone}
@@ -106,9 +145,10 @@ export function DriverForm({ initial, onSubmit, onCancel }: DriverFormProps) {
                     isInvalid={!!errors.phone}
                     errorMessage={errors.phone}
                   />
-                  <TextField
+                  <FieldWithIcon
                     id={fieldId('email')}
-                    label="E-mail"
+                    icon={<Mail size={16} />}
+                    label="E-mail *"
                     type="email"
                     placeholder="email@exemplo.com"
                     value={values.email}
@@ -117,13 +157,18 @@ export function DriverForm({ initial, onSubmit, onCancel }: DriverFormProps) {
                     errorMessage={errors.email}
                   />
                 </div>
-                <p className={styles.helper}>
-                  Contato e foto são opcionais e ficam salvos no cadastro.
-                </p>
-              </fieldset>
+              </section>
 
-              <fieldset className={styles.section}>
-                <legend className={styles.legend}>Habilitação (CNH)</legend>
+              <section
+                className={styles.section}
+                aria-labelledby={`${sectionId}-license`}
+              >
+                <div className={styles.sectionHeader}>
+                  <h2 id={`${sectionId}-license`}>Habilitação (CNH)</h2>
+                  <span className={styles.sectionHint}>
+                    Documento obrigatório para viagens
+                  </span>
+                </div>
                 <div className={styles.grid3}>
                   <TextField
                     id={fieldId('cnh')}
@@ -143,8 +188,9 @@ export function DriverForm({ initial, onSubmit, onCancel }: DriverFormProps) {
                     onChange={(value) => setField('cnhCategory', value)}
                     errorMessage={errors.cnhCategory}
                   />
-                  <TextField
+                  <FieldWithIcon
                     id={fieldId('cnhExpiry')}
+                    icon={<CalendarDays size={16} />}
                     label="Validade *"
                     inputMode="numeric"
                     placeholder="dd/mm/aaaa"
@@ -154,21 +200,29 @@ export function DriverForm({ initial, onSubmit, onCancel }: DriverFormProps) {
                     errorMessage={errors.cnhExpiry}
                   />
                 </div>
-                <Alert variant="danger">
-                  CNH vencida bloqueia o motorista automaticamente para novas viagens. A
-                  validade deve ser posterior à data de hoje.
+                <Alert variant="danger" className={styles.notice}>
+                  <span className={styles.noticeText}>
+                    <ShieldAlert size={16} aria-hidden="true" />
+                    CNH vencida bloqueia o motorista automaticamente para novas viagens. A
+                    validade deve ser posterior à data de hoje.
+                  </span>
                 </Alert>
-              </fieldset>
+              </section>
 
-              <fieldset className={styles.section}>
-                <legend className={styles.legend}>Vínculo com a frota</legend>
+              <section className={styles.section} aria-labelledby={`${sectionId}-fleet`}>
+                <div className={styles.sectionHeader}>
+                  <h2 id={`${sectionId}-fleet`}>Vínculo com a frota</h2>
+                  <span className={styles.sectionHint}>
+                    Alocação e disponibilidade operacional
+                  </span>
+                </div>
                 <div className={styles.grid2}>
                   <SelectField
                     id={fieldId('fleet')}
-                    label="Frota"
+                    label="Frota *"
                     value={values.fleet}
                     options={[
-                      { value: '', label: 'Selecione a frota' },
+                      { value: '', label: 'Selecione (Administrativa, SVO...)' },
                       ...DRIVER_FLEETS.map((value) => ({ value, label: value })),
                     ]}
                     onChange={(value) => setField('fleet', value)}
@@ -180,46 +234,30 @@ export function DriverForm({ initial, onSubmit, onCancel }: DriverFormProps) {
                     onChange={(value) => setField('vehicles', value)}
                   />
                 </div>
-                {vehiclesRequest.status === 'loading' && (
-                  <p className={styles.helper}>Carregando veículos...</p>
-                )}
-                {vehiclesRequest.status === 'error' && (
-                  <Alert
-                    variant="danger"
-                    action={
-                      <Button variant="secondary" onClick={vehiclesRequest.reload}>
-                        Tentar novamente
-                      </Button>
-                    }
-                  >
-                    Não foi possível carregar os veículos. Os vínculos existentes serão
-                    mantidos.
-                  </Alert>
-                )}
+
                 {incompatible.length > 0 && (
                   <Alert variant="warning">
                     Remova os veículos incompatíveis com a frota selecionada:{' '}
-                    {incompatible.join(', ')}. Ou marque motorista coringa.
+                    {incompatible.join(', ')}.
                   </Alert>
                 )}
-                <p className={styles.helper}>
-                  Veículos exclusivos SVO só podem ser vinculados a motoristas SVO ou
-                  coringas. A API valida todos os vínculos ao salvar.
-                </p>
+
                 <div className={styles.wildcard}>
                   <CheckboxField
+                    variant="plain"
                     label="Motorista coringa — pode atuar em todas as frotas (inclusive SVO)"
                     description="Ao marcar, o vínculo específico de frota deixa de ser obrigatório."
                     checked={values.isWildcard}
                     onChange={(checked) => setField('isWildcard', checked)}
                   />
+                  <Info size={16} aria-hidden="true" className={styles.infoIcon} />
                 </div>
-              </fieldset>
+              </section>
 
               <div className={styles.footer}>
                 <fieldset disabled className={styles.status}>
                   <SelectField
-                    label="Status"
+                    label="Status *"
                     value={values.status}
                     options={[
                       { value: 'ativo', label: 'Ativo' },
@@ -229,13 +267,19 @@ export function DriverForm({ initial, onSubmit, onCancel }: DriverFormProps) {
                     ]}
                     onChange={() => {}}
                   />
-                  <p className={styles.helper}>Status gerenciado pelo sistema.</p>
+                  <p className={styles.helper}>
+                    O motorista ficará disponível para novos vínculos após a validação.
+                  </p>
                 </fieldset>
                 <div className={styles.actions}>
                   <Button variant="secondary" onClick={onCancel}>
                     Cancelar
                   </Button>
-                  <Button type="submit" isLoading={form.isSubmitting}>
+                  <Button
+                    type="submit"
+                    isLoading={form.isSubmitting}
+                    iconStart={<Check size={16} />}
+                  >
                     Salvar
                   </Button>
                 </div>

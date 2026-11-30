@@ -7,14 +7,16 @@ import type { Driver } from '../../types'
 import { getEffectiveStatus } from '../../utils/driverRules'
 import { CnhExpiry } from '../CnhExpiry'
 import { DriverStatusBadge } from '../DriverStatusBadge'
+import styles from './DriverTable.module.scss'
 
 const COLUMNS: DataTableColumn<Driver>[] = [
   { key: 'name', header: 'Nome', isPrimary: true, render: (driver) => driver.name },
-  { key: 'cnh', header: 'CNH', render: (driver) => driver.cnh },
+  { key: 'cnh', header: 'CNH', keepTogether: true, render: (driver) => driver.cnh },
   { key: 'category', header: 'Cat.', render: (driver) => driver.cnhCategory },
   {
     key: 'expiry',
     header: 'Validade CNH',
+    keepTogether: true,
     render: (driver) => <CnhExpiry expiry={driver.cnhExpiry} />,
   },
   {
@@ -43,6 +45,7 @@ export function DriverTable({ drivers, onDelete }: DriverTableProps) {
   return (
     <DataTable
       caption="Lista de motoristas da frota"
+      className={styles.table}
       rows={drivers}
       columns={COLUMNS}
       getRowKey={(driver) => driver.id}
@@ -64,6 +67,7 @@ export function DriverTable({ drivers, onDelete }: DriverTableProps) {
           </ButtonLink>
           <Button
             variant="secondary"
+            data-table-destructive
             aria-label={`Excluir ${driver.name}`}
             onClick={() => onDelete(driver)}
           >

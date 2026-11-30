@@ -1,16 +1,22 @@
-import { CheckboxField } from '@/components/CheckboxField'
 import { PageHeader } from '@/components/PageHeader'
-import { StatCard } from '@/components/StatCard'
+import { StatGrid } from '@/components/StatCard'
 import { Button } from '@/components/Button'
 import { ButtonLink } from '@/components/ButtonLink'
 import { Alert } from '@/components/Alert'
-import { DataTable, type DataTableColumn } from '@/components/DataTable'
-import { Badge } from '@/components/Badge'
+import { DataTable, TablePanel, type DataTableColumn } from '@/components/DataTable'
+import { Pagination } from '@/components/Pagination'
+import { Badge, type BadgeVariant } from '@/components/Badge'
 import { LoadingState } from '@/components/LoadingState/LoadingState'
-import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { Breadcrumb } from '@/components/Breadcrumb'
+import { SelectField } from '@/components/SelectField'
+import { TextField } from '@/components/TextField'
+import { Toolbar } from '@/components/Toolbar'
+import { RecordDetailsDialog } from '@/components/RecordDetailsDialog/RecordDetailsDialog'
+import detailStyles from '@/components/RecordDetailsDialog/RecordDetailsDialog.module.scss'
+import { BackLink } from '@/components/BackLink/BackLink'
+import { MercosulPlate } from '@/pages/vehicles/components/MercosulPlate'
+import { CircleCheck, TriangleAlert, Upload } from 'lucide-react'
 import type { Vehicle } from './types/vehicle'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMaintenances } from './hooks/useMaintenances'
 import { maintenanceService } from './services/maintenanceService'
@@ -46,6 +52,18 @@ const emptyFilters: MaintenanceFiltersValue = {
   status: 'all',
 }
 const PAGE_SIZE = 6
+const maintenanceStatusVariant: Record<Maintenance['status'], BadgeVariant> = {
+  Agendada: 'info',
+  'Em andamento': 'warning',
+  Concluída: 'success',
+  Cancelada: 'danger',
+}
+const vehicleStatusVariant: Record<Vehicle['status'], BadgeVariant> = {
+  Disponível: 'success',
+  'Em uso': 'info',
+  'Em manutenção': 'warning',
+  Inativo: 'neutral',
+}
 
 export function ManutencoesPage() {
   const {
@@ -59,6 +77,7 @@ export function ManutencoesPage() {
   const [draft, setDraft] = useState<MaintenanceFiltersValue>(emptyFilters)
   const [filters, setFilters] = useState<MaintenanceFiltersValue>(emptyFilters)
   const [page, setPage] = useState(1)
+  const [period, setPeriod] = useState('all')
   const [selected, setSelected] = useState<Maintenance | null>(null)
   const [notice, setNotice] = useState('')
   const [mutationError, setMutationError] = useState('')
@@ -71,6 +90,12 @@ export function ManutencoesPage() {
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount)
   const rows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  const selectedVehicle =
+    selected && vehicles.find((vehicle) => vehicle.id === selected.vehicleId)
+
+  if (loading) return <LoadingState label="Carregando manutenções" />
+
+  const closeDetails = () => setSelected(null)
 
   async function removeSelected() {
     if (
@@ -96,46 +121,63 @@ export function ManutencoesPage() {
 
   const columns: DataTableColumn<Maintenance>[] = [
     {
-      key: 'service',
-      header: 'Serviço',
-      isPrimary: true,
-      render: (row) => row.descricao,
-    },
-    {
       key: 'vehicle',
-      header: 'Veículo',
+      header: 'Placa / veículo',
+      isPrimary: true,
+      minWidth: 10,
       render: (row) =>
         vehicleLabel(vehicles.find((vehicle) => vehicle.id === row.vehicleId)),
     },
-    { key: 'date', header: 'Data', render: (row) => date(row.dataServico) },
-    { key: 'type', header: 'Tipo', render: (row) => row.tipo },
+    {
+      key: 'type',
+      header: 'Tipo',
+      keepTogether: true,
+      render: (row) => row.tipo,
+    },
+    {
+      key: 'service',
+      header: 'Serviço',
+      minWidth: 11,
+      render: (row) => row.descricao,
+    },
+    {
+      key: 'date',
+      header: 'Data',
+      keepTogether: true,
+      render: (row) => date(row.dataServico),
+    },
+    {
+      key: 'km',
+      header: 'Km',
+      keepTogether: true,
+      render: (row) => km(row.quilometragem),
+    },
+    {
+      key: 'workshop',
+      header: 'Oficina',
+      minWidth: 7.5,
+      render: (row) => row.oficina,
+    },
+    {
+      key: 'value',
+      header: 'Custo',
+      keepTogether: true,
+      render: (row) => money(row.valorEstimado),
+    },
     {
       key: 'status',
       header: 'Status',
       render: (row) => (
-        <Badge
-          variant={
-            row.status === 'Concluída'
-              ? 'success'
-              : row.status === 'Cancelada'
-                ? 'danger'
-                : row.status === 'Em andamento'
-                  ? 'warning'
-                  : 'info'
-          }
-        >
-          {row.status}
-        </Badge>
+        <Badge variant={maintenanceStatusVariant[row.status]}>{row.status}</Badge>
       ),
     },
-    { key: 'value', header: 'Valor', render: (row) => money(row.valorEstimado) },
   ]
   return (
     <div className={styles.page}>
       <div className={styles.header}>
         <PageHeader
           title="Manutenções"
-          subtitle="Monitore e gerencie as manutenções da frota em um só lugar."
+          subtitle="Planeje revisões e acompanhe os serviços da frota em um só lugar."
         />
         {canManage && (
           <ButtonLink to="/manutencoes/nova">+ Registrar manutenção</ButtonLink>
@@ -155,225 +197,226 @@ export function ManutencoesPage() {
           {notice}
         </Alert>
       )}
-      <section className={styles.statsGrid} aria-label="Resumo das manutenções">
-        <StatCard label="Total de manutenções" value={stats.total} variant="info" />
-        <StatCard label="Em andamento" value={stats.emAndamento} variant="warning" />
-        <StatCard label="Agendadas" value={stats.agendadas} variant="info" />
-        <StatCard
-          label="Custo total (exceto canceladas)"
-          value={money(stats.custoTotal)}
-          variant="success"
-        />
-      </section>
-      <form
-        className={styles.card}
+      <StatGrid
+        label="Resumo das manutenções"
+        columns={4}
+        cards={[
+          {
+            label: 'Serviços concluídos',
+            value: filtered.filter((item) => item.status === 'Concluída').length,
+            hint: 'No período selecionado',
+            variant: 'success',
+          },
+          {
+            label: 'Em andamento',
+            value: stats.emAndamento,
+            hint: 'Veículo em manutenção',
+            variant: 'warning',
+          },
+          {
+            label: 'Agendadas',
+            value: stats.agendadas,
+            hint: 'Próximas manutenções',
+            variant: 'info',
+          },
+          {
+            label: 'Custo realizado',
+            value: money(
+              filtered
+                .filter((item) => item.status === 'Concluída')
+                .reduce((total, item) => total + item.valorEstimado, 0),
+            ),
+            hint: 'Somente serviços concluídos',
+            variant: 'danger',
+          },
+        ]}
+      />
+      <Toolbar
+        label="Filtrar manutenções"
         onSubmit={(e) => {
           e.preventDefault()
-          setFilters(draft)
+          const days = period === 'all' ? 0 : Number(period)
+          const from = new Date()
+          from.setDate(from.getDate() - days)
+          setFilters({
+            ...draft,
+            from: days ? from.toISOString().slice(0, 10) : undefined,
+            to: days ? new Date().toISOString().slice(0, 10) : undefined,
+          })
           setPage(1)
         }}
       >
-        <div className={styles.cardBody}>
-          <h2 className={styles.sectionTitle}>Filtros</h2>
-          <div className={styles.fieldsGrid}>
-            <div className={styles.fieldThird}>
-              <label className={styles.label} htmlFor="maintenance-search">
-                Buscar
-              </label>
-              <input
-                id="maintenance-search"
-                className={styles.input}
-                placeholder="Placa, serviço, oficina..."
-                value={draft.search}
-                onChange={(e) => setDraft({ ...draft, search: e.target.value })}
-              />
-            </div>
-            <div className={styles.fieldThird}>
-              <label className={styles.label} htmlFor="maintenance-vehicle">
-                Veículo
-              </label>
-              <select
-                id="maintenance-vehicle"
-                className={styles.input}
-                value={draft.vehicleId}
-                onChange={(e) => setDraft({ ...draft, vehicleId: e.target.value })}
-              >
-                <option value="all">Todos</option>
-                {vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {vehicleLabel(v)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className={styles.fieldThird}>
-              <label className={styles.label} htmlFor="maintenance-status">
-                Status
-              </label>
-              <select
-                id="maintenance-status"
-                className={styles.input}
-                value={draft.status}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    status: e.target.value as MaintenanceFiltersValue['status'],
-                  })
-                }
-              >
-                <option value="all">Todos</option>
-                {MAINTENANCE_STATUSES.map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
-            </div>
-            <div className={styles.fieldQuarter}>
-              <label className={styles.label} htmlFor="maintenance-from">
-                De
-              </label>
-              <input
-                id="maintenance-from"
-                type="date"
-                className={styles.input}
-                value={draft.from ?? ''}
-                onChange={(e) =>
-                  setDraft({ ...draft, from: e.target.value || undefined })
-                }
-              />
-            </div>
-            <div className={styles.fieldQuarter}>
-              <label className={styles.label} htmlFor="maintenance-to">
-                Até
-              </label>
-              <input
-                id="maintenance-to"
-                type="date"
-                className={styles.input}
-                value={draft.to ?? ''}
-                onChange={(e) => setDraft({ ...draft, to: e.target.value || undefined })}
-              />
-            </div>
-            <div className={styles.filterActions}>
-              <Button variant="primary" type="submit">
-                Aplicar filtros
-              </Button>
-              <Button
-                variant="secondary"
-
-                type="button"
-                onClick={() => {
-                  setDraft(emptyFilters)
-                  setFilters(emptyFilters)
-                  setPage(1)
-                }}
-              >
-                Limpar
-              </Button>
-            </div>
-          </div>
-        </div>
-      </form>
-      <section className={styles.list} aria-label="Manutenções">
-        <h2 className={styles.sectionTitle}>
-          Registros <span className={styles.muted}>({filtered.length})</span>
-        </h2>
-        {loading ? (
-          <LoadingState label="Carregando manutenções" />
-        ) : !rows.length ? (
+        <TextField
+          id="maintenance-search"
+          type="search"
+          label="Buscar serviço ou oficina"
+          placeholder="Buscar no histórico..."
+          value={draft.search}
+          onChange={(search) => setDraft((current) => ({ ...current, search }))}
+        />
+        <SelectField
+          id="maintenance-vehicle"
+          label="Veículo"
+          value={draft.vehicleId}
+          options={[
+            { value: 'all', label: 'Todos os veículos' },
+            ...vehicles.map((vehicle) => ({
+              value: vehicle.id,
+              label: vehicleLabel(vehicle),
+            })),
+          ]}
+          onChange={(vehicleId) => setDraft((current) => ({ ...current, vehicleId }))}
+        />
+        <SelectField<MaintenanceFiltersValue['status']>
+          id="maintenance-status"
+          label="Status"
+          value={draft.status}
+          options={[
+            { value: 'all', label: 'Todos os status' },
+            ...MAINTENANCE_STATUSES.map((status) => ({ value: status, label: status })),
+          ]}
+          onChange={(status) => setDraft((current) => ({ ...current, status }))}
+        />
+        <SelectField
+          id="maintenance-period"
+          label="Período"
+          value={period}
+          options={[
+            { value: 'all', label: 'Todo o período' },
+            { value: '30', label: 'Últimos 30 dias' },
+            { value: '90', label: 'Últimos 90 dias' },
+            { value: '365', label: 'Últimos 12 meses' },
+          ]}
+          onChange={setPeriod}
+        />
+        <Button type="submit">Filtrar</Button>
+      </Toolbar>
+      <TablePanel
+        title="Histórico de manutenções"
+        recordCount={filtered.length}
+        footer={
+          <Pagination
+            itemLabel="manutenções"
+            shownCount={rows.length}
+            totalCount={filtered.length}
+            currentPage={currentPage}
+            totalPages={pageCount}
+            hasPrevious={currentPage > 1}
+            hasNext={currentPage < pageCount}
+            onPrevious={() => setPage(currentPage - 1)}
+            onNext={() => setPage(currentPage + 1)}
+          />
+        }
+      >
+        {!rows.length ? (
           <p className={styles.empty}>Nenhuma manutenção encontrada.</p>
         ) : (
           <DataTable
-            caption="Registros de manutenções"
+            caption="Histórico de manutenções"
+            className={styles.historyTable}
             rows={rows}
             columns={columns}
             getRowKey={(row) => row.id}
             renderActions={(row) => (
-              <Button variant="secondary" onClick={() => setSelected(row)}>
+              <Button
+                variant="secondary"
+                className={styles.detailsButton}
+                onClick={() => setSelected(row)}
+              >
                 Detalhes
               </Button>
             )}
           />
         )}
-        <div className={styles.pagination}>
-          <span className={styles.muted}>
-            Página {currentPage} de {pageCount}
-          </span>
-          <div className={styles.actions}>
-            <Button
-              variant="secondary"
-              disabled={currentPage <= 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Anterior
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={currentPage >= pageCount}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Próxima
-            </Button>
-          </div>
-        </div>
-      </section>
+      </TablePanel>
+      <p className={styles.maintenanceFooterNotice}>
+        ⓘ Agendadas não bloqueiam o veículo. Ao concluir um serviço, revise a
+        disponibilidade antes de liberar novas viagens.
+      </p>
       {selected && (
-        <ConfirmDialog
-          isOpen
+        <RecordDetailsDialog
           title="Detalhes da manutenção"
-          description={vehicleLabel(vehicles.find((v) => v.id === selected.vehicleId))}
-          confirmLabel="Fechar"
-          cancelLabel={null}
-          onConfirm={() => setSelected(null)}
-          onCancel={() => setSelected(null)}
+          description="Informações do serviço e da próxima revisão."
+          titleAccessory={
+            <Badge
+              className={detailStyles.detailBadge}
+              variant={maintenanceStatusVariant[selected.status]}
+            >
+              {selected.status === 'Concluída' && (
+                <CircleCheck size={14} aria-hidden="true" />
+              )}
+              {selected.status}
+            </Badge>
+          }
+          plate={selectedVehicle?.placa}
+          vehicleName={
+            selectedVehicle
+              ? [selectedVehicle.marca, selectedVehicle.modelo]
+                  .filter(Boolean)
+                  .join(' ') || selectedVehicle.codigo
+              : 'Veículo não encontrado'
+          }
+          notice={mutationError && <Alert variant="danger">{mutationError}</Alert>}
+          editTo={canManage ? `/manutencoes/editar/${selected.id}` : undefined}
+          onDelete={canManage ? removeSelected : undefined}
+          deleting={deleting}
+          onClose={closeDetails}
         >
-          {mutationError && <Alert variant="danger">{mutationError}</Alert>}
-          <dl className={styles.details}>
-            <dt className={styles.detailLabel}>Veículo</dt>
-            <dd className={styles.detailValue}>
-              {vehicleLabel(vehicles.find((v) => v.id === selected.vehicleId))}
-            </dd>
-            <dt className={styles.detailLabel}>Serviço</dt>
-            <dd className={styles.detailValue}>{selected.descricao}</dd>
-            <dt className={styles.detailLabel}>Data</dt>
-            <dd className={styles.detailValue}>
-              {date(selected.dataServico)} {selected.horaServico}
-            </dd>
-            <dt className={styles.detailLabel}>Oficina</dt>
-            <dd className={styles.detailValue}>{selected.oficina}</dd>
-            <dt className={styles.detailLabel}>Quilometragem</dt>
-            <dd className={styles.detailValue}>{km(selected.quilometragem)}</dd>
-            <dt className={styles.detailLabel}>Status</dt>
-            <dd className={styles.detailValue}>{selected.status}</dd>
-            <dt className={styles.detailLabel}>Valor</dt>
-            <dd className={styles.detailValue}>{money(selected.valorEstimado)}</dd>
-            <dt className={styles.detailLabel}>Próxima revisão</dt>
-            <dd className={styles.detailValue}>
-              {selected.tipoProximaRevisao}
-              {selected.proximaRevisaoKm ? ` · ${km(selected.proximaRevisaoKm)}` : ''}
-              {selected.proximaRevisaoData
-                ? ` · ${date(selected.proximaRevisaoData)}`
-                : ''}
-            </dd>
-            <dt className={styles.detailLabel}>Comprovante</dt>
-            <dd className={styles.detailValue}>
-              {selected.comprovanteNome ?? 'Não informado'}
-            </dd>
-          </dl>
-          {canManage && (
-            <div className={styles.actions}>
-              <Button
-                variant="danger"
-                type="button"
-
-                disabled={deleting}
-                onClick={removeSelected}
-              >
-                {deleting ? 'Excluindo...' : 'Excluir'}
-              </Button>
-              <ButtonLink to={`/manutencoes/editar/${selected.id}`}>Editar</ButtonLink>
+          <section className={detailStyles.detailService}>
+            <h3>Informações do serviço</h3>
+            <dl className={detailStyles.details}>
+              <div>
+                <dt className={detailStyles.detailLabel}>Serviço</dt>
+                <dd className={detailStyles.detailValue}>{selected.descricao || '—'}</dd>
+              </div>
+              <div>
+                <dt className={detailStyles.detailLabel}>Oficina</dt>
+                <dd className={detailStyles.detailValue}>{selected.oficina || '—'}</dd>
+              </div>
+              <div>
+                <dt className={detailStyles.detailLabel}>Data e horário</dt>
+                <dd className={detailStyles.detailValue}>
+                  {date(selected.dataServico)}
+                  {selected.horaServico && ` às ${selected.horaServico.slice(0, 5)}`}
+                </dd>
+              </div>
+              <div>
+                <dt className={detailStyles.detailLabel}>Quilometragem</dt>
+                <dd className={detailStyles.detailValue}>{km(selected.quilometragem)}</dd>
+              </div>
+            </dl>
+          </section>
+          <dl className={`${detailStyles.details} ${detailStyles.detailHighlight}`}>
+            <div>
+              <dt>Valor da manutenção</dt>
+              <dd className={detailStyles.detailPrice}>
+                {money(selected.valorEstimado)}
+              </dd>
             </div>
-          )}
-        </ConfirmDialog>
+            <div>
+              <dt>Próxima revisão</dt>
+              <dd>
+                <strong>
+                  {[
+                    selected.proximaRevisaoData && date(selected.proximaRevisaoData),
+                    selected.proximaRevisaoKm != null && km(selected.proximaRevisaoKm),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || 'Não definida'}
+                </strong>
+                {selected.tipoProximaRevisao !== 'Não definida' && (
+                  <span className={detailStyles.detailLabel}>
+                    Programada por {selected.tipoProximaRevisao.toLowerCase()}
+                  </span>
+                )}
+              </dd>
+            </div>
+          </dl>
+          <dl className={detailStyles.detailReceipt}>
+            <dt>Comprovante</dt>
+            <dd>{selected.comprovanteNome || 'Não informado'}</dd>
+          </dl>
+        </RecordDetailsDialog>
       )}
     </div>
   )
@@ -396,12 +439,7 @@ const emptyForm: MaintenanceInput = {
 export function RegistrarManutencaoPage() {
   const { id } = useParams<{ id: string }>()
   const { maintenances, vehicles, loading, error, refresh, canManage } = useMaintenances()
-  if (loading)
-    return (
-      <div className={styles.page}>
-        <LoadingState label="Carregando manutenção" />
-      </div>
-    )
+  if (loading) return <LoadingState label="Carregando manutenção" />
   if (error)
     return (
       <div className={styles.page}>
@@ -450,6 +488,9 @@ function MaintenanceForm({
     editing ? { ...editing } : { ...emptyForm },
   )
   const [receipt, setReceipt] = useState<File | null>(null)
+  const receiptInput = useRef<HTMLInputElement>(null)
+  const [indisponibilizar, setIndisponibilizar] = useState(false)
+  const [dataLembrete, setDataLembrete] = useState('')
   const [error, setError] = useState('')
   const vehicle = vehicles.find((v) => v.id === form.vehicleId)
   const lastKm = lastKnownKm(maintenances, vehicle, editing?.id)
@@ -525,16 +566,10 @@ function MaintenanceForm({
   return (
     <div className={styles.page}>
       <PageHeader
+        className={styles.formHeader}
         title={editing ? 'Editar manutenção' : 'Registrar manutenção'}
-        subtitle="Registre um serviço ou agende uma manutenção da frota."
-        breadcrumb={
-          <Breadcrumb
-            items={[
-              { label: 'Manutenções', to: '/manutencoes' },
-              { label: editing ? 'Editar cadastro' : 'Novo cadastro' },
-            ]}
-          />
-        }
+        subtitle="Planeje um serviço ou registre uma manutenção já realizada."
+        breadcrumb={<BackLink to="/manutencoes">Voltar para Manutenções</BackLink>}
       />
       {error && <Alert variant="danger">{error}</Alert>}
       <form className={styles.form} onSubmit={save} aria-busy={saving}>
@@ -543,9 +578,12 @@ function MaintenanceForm({
             <div className={styles.formColumn}>
               <section className={styles.card}>
                 <div className={styles.cardBody}>
-                  <h2 className={styles.sectionTitle}>Dados da manutenção</h2>
+                  <div className={styles.sectionHeading}>
+                    <h2 className={styles.sectionTitle}>Dados do serviço</h2>
+                    <p className={styles.hint}>Campos com * são obrigatórios.</p>
+                  </div>
                   <div className={styles.fieldsGrid}>
-                    <div className={styles.fieldHalf}>
+                    <div>
                       <label htmlFor="form-vehicle" className={styles.label}>
                         Veículo *
                       </label>
@@ -564,9 +602,9 @@ function MaintenanceForm({
                         ))}
                       </select>
                     </div>
-                    <div className={styles.fieldHalf}>
+                    <div>
                       <label htmlFor="form-type" className={styles.label}>
-                        Tipo *
+                        Tipo de manutenção *
                       </label>
                       <select
                         id="form-type"
@@ -583,47 +621,53 @@ function MaintenanceForm({
                     </div>
                     <div className={styles.fieldFull}>
                       <label htmlFor="form-description" className={styles.label}>
-                        Descrição do serviço *
+                        Serviço / descrição *
                       </label>
-                      <textarea
+                      <input
                         id="form-description"
                         className={styles.input}
+                        type="text"
                         minLength={3}
                         maxLength={200}
                         required
-                        rows={3}
+                        placeholder="Ex.: Revisão dos 45 mil km"
                         value={form.descricao}
                         onChange={(e) => change('descricao', e.target.value)}
                       />
+                      <p className={styles.hint}>
+                        Inspeção de freios, suspensão, correias e níveis dos fluidos.
+                      </p>
                     </div>
-                    <div className={styles.fieldHalf}>
-                      <label htmlFor="form-date" className={styles.label}>
-                        Data do serviço *
-                      </label>
-                      <input
-                        id="form-date"
-                        className={styles.input}
-                        type="date"
-                        required
-                        value={form.dataServico}
-                        onChange={(e) => change('dataServico', e.target.value)}
-                      />
+                    <div className={styles.dateTimeFields}>
+                      <div>
+                        <label htmlFor="form-date" className={styles.label}>
+                          Data do serviço *
+                        </label>
+                        <input
+                          id="form-date"
+                          className={styles.input}
+                          type="date"
+                          required
+                          value={form.dataServico}
+                          onChange={(e) => change('dataServico', e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="form-time" className={styles.label}>
+                          Horário
+                        </label>
+                        <input
+                          id="form-time"
+                          className={styles.input}
+                          type="time"
+                          value={form.horaServico ?? ''}
+                          onChange={(e) => change('horaServico', e.target.value)}
+                        />
+                      </div>
                     </div>
-                    <div className={styles.fieldHalf}>
-                      <label htmlFor="form-time" className={styles.label}>
-                        Horário
-                      </label>
-                      <input
-                        id="form-time"
-                        className={styles.input}
-                        type="time"
-                        value={form.horaServico ?? ''}
-                        onChange={(e) => change('horaServico', e.target.value)}
-                      />
-                    </div>
-                    <div className={styles.fieldHalf}>
+                    <div>
                       <label htmlFor="form-km" className={styles.label}>
-                        Quilometragem *
+                        Quilometragem de referência *
                       </label>
                       <input
                         id="form-km"
@@ -636,9 +680,9 @@ function MaintenanceForm({
                         onChange={(e) => change('quilometragem', Number(e.target.value))}
                       />
                     </div>
-                    <div className={styles.fieldHalf}>
+                    <div>
                       <label htmlFor="form-workshop" className={styles.label}>
-                        Oficina / fornecedor *
+                        Fornecedor / oficina *
                       </label>
                       <input
                         id="form-workshop"
@@ -650,9 +694,9 @@ function MaintenanceForm({
                         onChange={(e) => change('oficina', e.target.value)}
                       />
                     </div>
-                    <div className={styles.fieldHalf}>
+                    <div>
                       <label htmlFor="form-value" className={styles.label}>
-                        Valor estimado (R$) *
+                        Valor estimado *
                       </label>
                       <input
                         id="form-value"
@@ -665,7 +709,14 @@ function MaintenanceForm({
                         onChange={(e) => change('valorEstimado', Number(e.target.value))}
                       />
                     </div>
-                    <div className={styles.fieldHalf}>
+                  </div>
+                </div>
+              </section>
+              <section className={styles.card}>
+                <div className={styles.cardBody}>
+                  <h2 className={styles.sectionTitle}>Status e próxima revisão</h2>
+                  <div className={styles.fieldsGrid}>
+                    <div>
                       <label htmlFor="form-status" className={styles.label}>
                         Status *
                       </label>
@@ -682,16 +733,9 @@ function MaintenanceForm({
                         ))}
                       </select>
                     </div>
-                  </div>
-                </div>
-              </section>
-              <section className={styles.cardSpaced}>
-                <div className={styles.cardBody}>
-                  <h2 className={styles.sectionTitle}>Próxima revisão</h2>
-                  <div className={styles.fieldsGrid}>
-                    <div className={styles.fieldFull}>
+                    <div>
                       <label htmlFor="form-revision-type" className={styles.label}>
-                        Programar por
+                        Próxima revisão por
                       </label>
                       <select
                         id="form-revision-type"
@@ -710,7 +754,7 @@ function MaintenanceForm({
                       </select>
                     </div>
                     {needsKm && (
-                      <div className={styles.fieldHalf}>
+                      <div>
                         <label htmlFor="form-next-km" className={styles.label}>
                           Próxima revisão (km) *
                         </label>
@@ -728,7 +772,7 @@ function MaintenanceForm({
                       </div>
                     )}
                     {needsDate && (
-                      <div className={styles.fieldHalf}>
+                      <div>
                         <label htmlFor="form-next-date" className={styles.label}>
                           Próxima revisão (data) *
                         </label>
@@ -743,50 +787,183 @@ function MaintenanceForm({
                         />
                       </div>
                     )}
-                    <div className={styles.fieldFull}>
-                      <CheckboxField
-                        id="form-notify"
-                        variant="plain"
-                        label="Receber lembrete da próxima revisão por e-mail"
-                        checked={form.notificarRevisao}
-                        onChange={(checked) => change('notificarRevisao', checked)}
+                    <div>
+                      <label htmlFor="form-reminder-date" className={styles.label}>
+                        Data de lembrete (opcional)
+                      </label>
+                      <input
+                        id="form-reminder-date"
+                        className={styles.input}
+                        type="date"
+                        value={dataLembrete}
+                        onChange={(e) => setDataLembrete(e.target.value)}
                       />
                     </div>
                   </div>
                 </div>
-              </section>
-              <section className={styles.cardSpaced}>
-                <div className={styles.cardBody}>
-                  <h2 className={styles.sectionTitle}>Comprovante</h2>
-                  <label htmlFor="form-receipt" className={styles.label}>
-                    Anexar arquivo (opcional)
+                <div className={styles.availabilityOption}>
+                  <div>
+                    <strong id="form-availability-label">
+                      Indisponibilizar durante o serviço
+                    </strong>
+                    <p id="form-availability-hint" className={styles.hint}>
+                      {indisponibilizar
+                        ? 'Sim, ao iniciar a manutenção.'
+                        : 'Opção desativada.'}
+                    </p>
+                  </div>
+                  <label className={styles.switch}>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      aria-checked={indisponibilizar}
+                      checked={indisponibilizar}
+                      onChange={(e) => setIndisponibilizar(e.target.checked)}
+                      aria-labelledby="form-availability-label"
+                      aria-describedby="form-availability-hint"
+                    />
+                    <span className={styles.switchSlider} />
                   </label>
-                  <input
-                    id="form-receipt"
-                    type="file"
-                    className={styles.input}
-                    accept=".pdf,image/*"
-                    onChange={(e) => setReceipt(e.target.files?.[0] ?? null)}
-                  />
-                  <p className={styles.hint}>
-                    Nesta versão demonstrativa, somente o nome do arquivo é salvo; o
-                    conteúdo não é enviado.
-                  </p>
-                  {form.comprovanteNome && !receipt && (
-                    <p className={styles.hint}>Atual: {form.comprovanteNome}</p>
-                  )}
                 </div>
               </section>
-              <div className={styles.formActions}>
-                <Button
-                  variant="secondary"
+              <section className={styles.card}>
+                <div className={styles.cardBody}>
+                  <h2 className={styles.sectionTitle}>Comprovante (opcional)</h2>
+                  <div className={styles.receiptRow}>
+                    <Upload aria-hidden="true" size={18} className={styles.receiptIcon} />
+                    <div className={styles.receiptDetails}>
+                      <p aria-live="polite">
+                        {receipt?.name || form.comprovanteNome || 'Selecionar arquivo'}
+                      </p>
+                      <p id="form-receipt-hint" className={styles.hint}>
+                        PDF ou imagem. Apenas o nome do arquivo é salvo.
+                      </p>
+                    </div>
+                    <input
+                      ref={receiptInput}
+                      id="form-receipt"
+                      type="file"
+                      hidden
+                      accept=".pdf,image/*"
+                      onChange={(e) => setReceipt(e.target.files?.[0] ?? null)}
+                    />
+                    <Button
+                      variant="secondary"
+                      aria-describedby="form-receipt-hint"
+                      onClick={() => receiptInput.current?.click()}
+                    >
+                      Anexar
+                    </Button>
+                  </div>
+                </div>
+              </section>
+            </div>
+            <aside className={styles.summaryColumn}>
+              {vehicle && (
+                <section className={`${styles.card} ${styles.vehicleInfoCard}`}>
+                  <h2 className={styles.vehicleInfoTitle}>
+                    {[
+                      vehicle.codigo !== '—' && vehicle.codigo,
+                      [vehicle.marca, vehicle.modelo].filter(Boolean).join(' '),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || vehicle.placa}
+                  </h2>
 
-                  type="button"
-                  onClick={() => navigate('/manutencoes')}
-                >
+                  <div className={styles.vehicleInfoDetails}>
+                    <MercosulPlate plate={vehicle.placa} size="sm" />
+                    <Badge variant={vehicleStatusVariant[vehicle.status]}>
+                      {vehicle.status}
+                    </Badge>
+                  </div>
+
+                  <p className={styles.vehicleInfoFooter}>
+                    {[
+                      km(lastKm),
+                      vehicle.frota !== 'Não informada' && vehicle.frota,
+                      vehicle.combustivel,
+                      vehicle.capacidadeLitros
+                        ? `${vehicle.capacidadeLitros}\u00a0L`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </section>
+              )}
+
+              <section className={`${styles.card} ${styles.registrationSummaryCard}`}>
+                <h2 className={styles.sidebarCardTitle}>Resumo do registro</h2>
+
+                <div>
+                  <Badge variant={maintenanceStatusVariant[form.status]}>
+                    {form.status}
+                  </Badge>
+                </div>
+
+                <p className={styles.summaryDescription}>
+                  {form.descricao || 'Descreva o serviço para visualizar o resumo.'}
+                </p>
+
+                <p className={styles.summaryMeta}>
+                  {form.dataServico ? date(form.dataServico) : 'Data não informada'}
+                  {' · '}
+                  {form.oficina || 'Oficina não informada'}
+                </p>
+
+                <div className={styles.summaryPriceArea}>
+                  <span>Valor estimado</span>
+                  <strong>{money(form.valorEstimado)}</strong>
+                </div>
+              </section>
+
+              {form.status === 'Agendada' && (
+                <section className={styles.sidebarNotice}>
+                  <TriangleAlert size={18} aria-hidden="true" />
+                  <div>
+                    <strong>Sem bloqueio imediato</strong>
+                    <p>
+                      A manutenção agendada mantém a disponibilidade atual do veículo.
+                    </p>
+                  </div>
+                </section>
+              )}
+
+              {vehicle && form.quilometragem > 0 && form.quilometragem < lastKm && (
+                <Alert variant="warning">
+                  A quilometragem informada é inferior à última registrada ({km(lastKm)}).
+                </Alert>
+              )}
+
+              {last && (
+                <section className={`${styles.card} ${styles.lastMaintenanceCard}`}>
+                  <h2 className={styles.sidebarCardTitle}>Última manutenção</h2>
+
+                  <div>
+                    <Badge variant={maintenanceStatusVariant[last.status]}>
+                      {last.status} · {last.tipo}
+                    </Badge>
+                  </div>
+
+                  <p className={styles.summaryDescription}>{last.descricao}</p>
+
+                  <p className={styles.summaryMeta}>
+                    {date(last.dataServico)} · {km(last.quilometragem)}
+                  </p>
+
+                  <strong className={styles.lastMaintenancePrice}>
+                    {money(last.valorEstimado)}
+                  </strong>
+                </section>
+              )}
+            </aside>
+            <div className={styles.formActions}>
+              <p className={styles.hint}>Revise os dados antes de salvar.</p>
+              <div className={styles.formButtons}>
+                <Button variant="secondary" onClick={() => navigate('/manutencoes')}>
                   Cancelar
                 </Button>
-                <Button variant="primary" type="submit">
+                <Button type="submit">
                   {saving
                     ? 'Salvando...'
                     : editing
@@ -795,55 +972,6 @@ function MaintenanceForm({
                 </Button>
               </div>
             </div>
-            <aside className={styles.summaryColumn}>
-              <div className={styles.card}>
-                <div className={styles.cardBody}>
-                  <h2 className={styles.sectionTitle}>Resumo</h2>
-                  <p className={styles.summaryLine}>
-                    <strong>Veículo:</strong> {vehicleLabel(vehicle)}
-                  </p>
-                  <p className={styles.summaryLine}>
-                    <strong>Serviço:</strong> {form.descricao || 'Não informado'}
-                  </p>
-                  <p className={styles.summaryLine}>
-                    <strong>Valor:</strong> {money(form.valorEstimado)}
-                  </p>
-                  <p className={styles.summaryLine}>
-                    <strong>Status:</strong> {form.status}
-                  </p>
-                  <p className={styles.summaryLine}>
-                    <strong>Data:</strong> {date(form.dataServico)}
-                  </p>
-                </div>
-              </div>
-              {vehicle && (
-                <div className={styles.cardSpaced}>
-                  <div className={styles.cardBody}>
-                    <h2 className={styles.sectionTitle}>Veículo selecionado</h2>
-                    <p className={styles.summaryLine}>{vehicleLabel(vehicle)}</p>
-                    <p className={styles.summaryLine}>
-                      Última quilometragem conhecida: {km(lastKm)}
-                    </p>
-                  </div>
-                </div>
-              )}
-              {vehicle && form.quilometragem > 0 && form.quilometragem < lastKm && (
-                <Alert variant="warning">
-                  A quilometragem informada é inferior à última registrada ({km(lastKm)}).
-                </Alert>
-              )}
-              {last && (
-                <div className={styles.cardSpaced}>
-                  <div className={styles.cardBody}>
-                    <h2 className={styles.sectionTitle}>Última manutenção</h2>
-                    <p className={styles.summaryLine}>{last.descricao}</p>
-                    <p className={styles.muted}>
-                      {date(last.dataServico)} · {km(last.quilometragem)}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </aside>
           </div>
         </fieldset>
       </form>
