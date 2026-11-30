@@ -58,6 +58,13 @@
   grid-column: 2;
 }
 
+.routeStatus {
+  min-height: 1.25rem;
+  margin: 0;
+  color: $color-text-muted;
+  font-size: $font-size-small;
+}
+
 .originMarker,
 .destinationMarker {
   grid-column: 1;

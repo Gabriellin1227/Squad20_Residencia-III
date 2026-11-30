@@ -30,6 +30,9 @@ export type RouteMapVariant = 'detailed' | 'minimal'
 
 export interface RouteMapProps {
   points?: GeoPoint[]
+  /** Origem e destino podem ser exibidos antes de o serviço de rotas retornar. */
+  origin?: GeoPoint | null
+  destination?: GeoPoint | null
   /** Localização atual do veículo; quando informada, o mapa acompanha este ponto. */
   currentPosition?: GeoPoint | null
   /** Texto alternativo do mapa. */
@@ -66,6 +69,8 @@ function addMarker(map: L.Map, point: GeoPoint, html: string): L.Marker {
 /** Mapa real (Leaflet + OpenStreetMap); a altura é definida pelo pai via `className`. */
 export function RouteMap({
   points = DEMO_ROUTE,
+  origin,
+  destination,
   currentPosition,
   label,
   variant = 'detailed',
@@ -93,9 +98,10 @@ export function RouteMap({
 
     const initialPosition = currentPositionRef.current
     const initialProgress = progressRef.current
+    const initialCenter = initialPosition ?? origin ?? destination ?? ARACAJU_CENTER
     const map = L.map(element, {
-      center: initialPosition ? toLatLng(initialPosition) : toLatLng(ARACAJU_CENTER),
-      zoom: initialPosition ? 15 : INITIAL_ZOOM,
+      center: toLatLng(initialCenter),
+      zoom: initialPosition || origin || destination ? 15 : INITIAL_ZOOM,
       zoomControl: false,
       // Roda do mouse e arrasto de um dedo ficam com a página: o mapa não prende o
       // scroll. No celular ele se move com pinça (dois dedos) e pelos botões de zoom.
@@ -142,19 +148,26 @@ export function RouteMap({
       )
     }
 
-    const origin = points[0] ?? initialPosition ?? ARACAJU_CENTER
-    const destination = points[points.length - 1] ?? origin
-    if (isMinimal && !initialPosition && latLngs.length > 0) {
-      addMarker(map, origin, `<span class="${styles.endOutline}"></span>`)
-      addMarker(map, destination, `<span class="${styles.endOutline}"></span>`)
-    } else if (!isMinimal && !initialPosition && latLngs.length > 0) {
-      addMarker(map, origin, `<span class="${styles.originMarker}"></span>`)
+    const routeOrigin = origin ?? points[0] ?? initialPosition ?? null
+    const routeDestination = destination ?? points[points.length - 1] ?? null
+    if (!initialPosition && routeOrigin) {
       addMarker(
         map,
-        destination,
-        isTracking
-          ? `<span class="${styles.pin}"><span class="${styles.pinCenter}"></span></span>`
-          : `<span class="${styles.destinationMarker}"></span>`,
+        routeOrigin,
+        isMinimal
+          ? `<span class="${styles.endOutline}"></span>`
+          : `<span class="${styles.originMarker}"></span>`,
+      )
+    }
+    if (!initialPosition && routeDestination) {
+      addMarker(
+        map,
+        routeDestination,
+        isMinimal
+          ? `<span class="${styles.endOutline}"></span>`
+          : isTracking
+            ? `<span class="${styles.pin}"><span class="${styles.pinCenter}"></span></span>`
+            : `<span class="${styles.destinationMarker}"></span>`,
       )
     }
     const initialVehiclePosition =
@@ -170,7 +183,14 @@ export function RouteMap({
 
     if (route)
       map.fitBounds(route.getBounds(), { padding: [FIT_PADDING_PX, FIT_PADDING_PX] })
-    else if (initialPosition) map.setView(toLatLng(initialPosition), 15)
+    else if (routeOrigin && routeDestination)
+      map.fitBounds([toLatLng(routeOrigin), toLatLng(routeDestination)], {
+        padding: [FIT_PADDING_PX, FIT_PADDING_PX],
+      })
+    else {
+      const focusPoint = initialPosition ?? routeOrigin ?? routeDestination
+      if (focusPoint) map.setView(toLatLng(focusPoint), 15)
+    }
 
     // O mapa precisa remedir os blocos quando o container muda de tamanho (giro do
     // celular, menu lateral abrindo, janela redimensionada).
@@ -188,7 +208,7 @@ export function RouteMap({
       tiles.off(tileEvents)
       map.remove()
     }
-  }, [isMinimal, isTracking, points])
+  }, [destination, isMinimal, isTracking, origin, points])
 
   // Roda depois do efeito acima (mesma ordem de declaração), então o marcador do
   // veículo já existe; mover o veículo não recria o mapa.

@@ -10,18 +10,29 @@ import { RouteCard } from './components/RouteCard'
 import { BackLink } from '@/components/BackLink/BackLink'
 import { REQUEST_FORM_ID, requestFieldId, useRequestForm } from './hooks/useRequestForm'
 import { createRequest } from './services/requestService'
+import { calculateDrivingRoute } from './services/sergipePlaces'
+import type { DrivingRoute, SergipePlace } from './services/sergipePlaces'
+import type { GeoPoint } from './utils/routeGeometry'
 import type { RequestInput } from './types'
 import styles from './RequestFormPage.module.scss'
 
 const PENDING_REQUESTS_PATH = '/viagens/solicitacoes'
 // Tempo para o aviso de envio ser lido (e anunciado) antes do redirecionamento.
 export const REDIRECT_DELAY_MS = 2000
+const EMPTY_ROUTE: GeoPoint[] = []
 
 /** Solicitação de veículo (`/viagens/solicitar`). */
 export function RequestFormPage() {
   useDocumentTitle('Solicitar Veículo')
   const navigate = useNavigate()
   const [isSent, setIsSent] = useState(false)
+  const [originPlace, setOriginPlace] = useState<SergipePlace | null>(null)
+  const [destinationPlace, setDestinationPlace] = useState<SergipePlace | null>(null)
+  const [route, setRoute] = useState<DrivingRoute | null>(null)
+  const [routeStatus, setRouteStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>(
+    'idle',
+  )
+  const [routeError, setRouteError] = useState<string | null>(null)
   const vehiclesRequest = useVehicles()
   // Só veículos disponíveis podem ser indicados como preferência.
   const vehicles =
@@ -35,6 +46,29 @@ export function RequestFormPage() {
   }
 
   const form = useRequestForm(vehicles, handleSubmit)
+
+  useEffect(() => {
+    if (!originPlace || !destinationPlace) return
+
+    const controller = new AbortController()
+
+    calculateDrivingRoute(originPlace.point, destinationPlace.point, controller.signal)
+      .then((result) => {
+        setRoute(result)
+        setRouteStatus('ready')
+      })
+      .catch((cause: unknown) => {
+        if (controller.signal.aborted) return
+        setRouteError(
+          cause instanceof Error
+            ? cause.message
+            : 'Não foi possível calcular esta rota agora.',
+        )
+        setRouteStatus('error')
+      })
+
+    return () => controller.abort()
+  }, [originPlace, destinationPlace])
 
   useEffect(() => {
     if (!isSent) return
@@ -63,8 +97,38 @@ export function RequestFormPage() {
         destinationId={requestFieldId('destination')}
         origin={form.values.origin}
         destination={form.values.destination}
-        onOriginChange={(value) => form.setField('origin', value)}
-        onDestinationChange={(value) => form.setField('destination', value)}
+        originPlace={originPlace}
+        destinationPlace={destinationPlace}
+        routePoints={route?.points ?? EMPTY_ROUTE}
+        routeSummary={route}
+        routeStatus={routeStatus}
+        routeError={routeError}
+        onOriginChange={(value) => {
+          form.setField('origin', value)
+          setOriginPlace(null)
+          setRoute(null)
+          setRouteError(null)
+          setRouteStatus('idle')
+        }}
+        onDestinationChange={(value) => {
+          form.setField('destination', value)
+          setDestinationPlace(null)
+          setRoute(null)
+          setRouteError(null)
+          setRouteStatus('idle')
+        }}
+        onOriginSelect={(place) => {
+          setOriginPlace(place)
+          setRoute(null)
+          setRouteError(null)
+          setRouteStatus(place && destinationPlace ? 'loading' : 'idle')
+        }}
+        onDestinationSelect={(place) => {
+          setDestinationPlace(place)
+          setRoute(null)
+          setRouteError(null)
+          setRouteStatus(place && originPlace ? 'loading' : 'idle')
+        }}
         originError={form.errors.origin}
         destinationError={form.errors.destination}
         isDisabled={form.isSubmitting}
