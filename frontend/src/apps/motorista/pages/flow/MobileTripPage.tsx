@@ -6,6 +6,8 @@ import { Card } from '@/components/Card'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { formatKm } from '@/utils/format'
 import { confirmArrival } from '../../services/driverAppService'
+import { useFeatureFlag } from '../../features/useFeatureFlags'
+import { useTripLocationSharing } from '../../gps/useTripLocationSharing'
 import { useDriverTrip } from './useDriverTrip'
 import { TripState } from './TripState'
 import styles from './DriverFlow.module.scss'
@@ -14,20 +16,27 @@ export function MobileTripPage() {
   const result = useDriverTrip()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  if (result.status !== 'success')
+  const liveGpsEnabled = useFeatureFlag('motorista_live_gps')
+  const trip = result.status === 'success' ? result.data : null
+  const isTripActive =
+    trip?.status === 'Em deslocamento' || trip?.status === 'Em andamento'
+  const locationSharing = useTripLocationSharing(
+    trip?.id ?? '',
+    liveGpsEnabled && isTripActive,
+  )
+  if (result.status !== 'success' || !trip)
     return (
       <TripState
         error={result.status === 'error' ? result.error : undefined}
         reload={result.reload}
       />
     )
-  const trip = result.data
-  async function arrive() {
+  async function arrive(tripId: string) {
     if (saving) return
     setSaving(true)
     setError('')
     try {
-      await confirmArrival(trip.id)
+      await confirmArrival(tripId)
       result.reload()
     } catch (cause) {
       setError(
@@ -51,9 +60,40 @@ export function MobileTripPage() {
         {trip.data_necessidade && (
           <p>Necessidade: {new Date(trip.data_necessidade).toLocaleString('pt-BR')}</p>
         )}
-        <p className={styles.muted}>
-          Rota e localização em tempo real não foram informadas para esta viagem.
-        </p>
+        {liveGpsEnabled && isTripActive ? (
+          <section aria-label="Compartilhamento GPS">
+            <h2>Localização da viagem</h2>
+            <p className={styles.muted}>
+              Compartilhe a localização do aparelho enquanto acompanha esta viagem.
+              Mantenha esta tela aberta durante o deslocamento.
+            </p>
+            {locationSharing.state === 'watching' ? (
+              <Button variant="secondary" onClick={locationSharing.stop}>
+                Parar compartilhamento
+              </Button>
+            ) : (
+              <Button onClick={locationSharing.start}>Compartilhar localização</Button>
+            )}
+            <output aria-live="polite">
+              {locationSharing.state === 'watching'
+                ? locationSharing.lastReportedAt
+                  ? `Localização enviada às ${locationSharing.lastReportedAt.toLocaleTimeString('pt-BR')}.`
+                  : 'Obtendo localização do aparelho…'
+                : 'Compartilhamento desligado.'}
+            </output>
+            {locationSharing.error && (
+              <p role="alert" className={styles.error}>
+                {locationSharing.error}
+              </p>
+            )}
+          </section>
+        ) : (
+          <p className={styles.muted}>
+            {!liveGpsEnabled
+              ? 'O compartilhamento GPS está desativado nesta versão.'
+              : 'O compartilhamento fica disponível durante uma viagem em andamento.'}
+          </p>
+        )}
       </Card>
       <Card title="Quilometragem">
         <p>
@@ -79,7 +119,7 @@ export function MobileTripPage() {
           </ButtonLink>
         )}
         {trip.status === 'Em deslocamento' && (
-          <Button isLoading={saving} onClick={() => void arrive()}>
+          <Button isLoading={saving} onClick={() => void arrive(trip.id)}>
             Confirmar chegada
           </Button>
         )}

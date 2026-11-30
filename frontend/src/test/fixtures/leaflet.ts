@@ -22,6 +22,8 @@ function createLayer<T extends object>(extra: T): T & FakeLayer {
 function createMap() {
   return {
     fitBounds: vi.fn<(bounds: unknown, options?: object) => void>(),
+    setView: vi.fn<(center: LatLng, zoom?: number) => void>(),
+    panTo: vi.fn<(center: LatLng, options?: object) => void>(),
     invalidateSize: vi.fn<() => void>(),
     remove: vi.fn<() => void>(),
   }

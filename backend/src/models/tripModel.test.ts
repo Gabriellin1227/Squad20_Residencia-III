@@ -179,6 +179,24 @@ test("gestor cancela viagem em deslocamento com histórico e evento", async () =
   expect(query).toHaveBeenCalledWith("COMMIT");
 });
 
+test("apaga a última posição GPS ao finalizar viagem", async () => {
+  status = "Em andamento";
+  const existingQuery = query.getMockImplementation()!;
+  query.mockImplementation(async (sql: string, values?: unknown[]) => {
+    if (sql.includes("to_regclass('public.viagens_posicoes_atuais')"))
+      return { rows: [{ table_name: "viagens_posicoes_atuais" }] };
+    return existingQuery(sql, values);
+  });
+
+  await model.transition(id, { status: "Finalizada" }, scope);
+
+  expect(query).toHaveBeenCalledWith(
+    "DELETE FROM viagens_posicoes_atuais WHERE viagem_id = $1",
+    [id],
+  );
+  expect(query).toHaveBeenCalledWith("COMMIT");
+});
+
 test("cancelamento da solicitação também cancela viagem em deslocamento", async () => {
   status = "Em deslocamento";
   await requestModel.cancel(id, "Retorno solicitado", scope);

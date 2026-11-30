@@ -14,18 +14,30 @@ interface TrackedTripPreviewProps {
 }
 
 export function TrackedTripPreview({ trip, route, className }: TrackedTripPreviewProps) {
-  const points = useMemo(() => route?.path.map(([lat, lng]) => ({ lat, lng })), [route])
+  const points = useMemo(
+    () => (trip.gpsTracking ? [] : route?.path.map(([lat, lng]) => ({ lat, lng }))),
+    [route, trip.gpsTracking],
+  )
+  const position = trip.livePosition
+    ? { lat: trip.livePosition.lat, lng: trip.livePosition.lng }
+    : null
+  const hasMap = trip.gpsTracking || points !== undefined
   return (
     <section className={styles.preview} aria-label="Prévia do trajeto">
-      {points ? (
+      {hasMap ? (
         <div className={styles.panel}>
           <RouteMap
-            label={`Mapa demonstrativo da rota #${trip.routeCode}`}
-            points={points}
+            label={`Mapa ${trip.gpsTracking ? 'GPS' : 'demonstrativo'} da rota #${trip.routeCode}`}
+            points={trip.gpsTracking ? [] : points}
+            currentPosition={position}
             className={classNames(styles.map, className)}
           >
             <output className={styles.mapBadge}>
-              Rota #{trip.routeCode} · atualização {route?.updatedLabel}
+              {trip.livePosition
+                ? `GPS ao vivo · atualizado às ${new Date(trip.livePosition.updatedAt).toLocaleTimeString('pt-BR')}`
+                : trip.gpsTracking
+                  ? 'Aguardando a primeira posição GPS'
+                  : `Rota #${trip.routeCode} · atualização ${route?.updatedLabel}`}
             </output>
           </RouteMap>
         </div>
@@ -48,6 +60,12 @@ export function TrackedTripPreview({ trip, route, className }: TrackedTripPrevie
               <Navigation size={14} aria-hidden="true" />
               {route.remainingDistance} restantes
             </dd>
+          </div>
+        )}
+        {trip.gpsTracking && trip.livePosition && (
+          <div>
+            <dt>Precisão GPS</dt>
+            <dd>±{Math.round(trip.livePosition.accuracyMeters)} m</dd>
           </div>
         )}
       </dl>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { PageSkeleton } from '@/components/PageSkeleton/PageSkeleton'
 import { Info } from 'lucide-react'
 import { useFeatureFlag } from '@/apps/motorista/features/useFeatureFlags'
@@ -16,7 +16,7 @@ import { normalizeText } from '@/utils/format'
 import { TrackedTripPreview } from './components/TrackedTripMap'
 import { BackLink } from '@/components/BackLink/BackLink'
 import { DEMO_ROUTES } from './services/demoRoutes'
-import { listTrackedTrips } from './services/trackedTripService'
+import { listLiveTrackedTrips, listTrackedTrips } from './services/trackedTripService'
 import {
   formatTripCount,
   getTrackedTripStatusLabel,
@@ -27,10 +27,20 @@ import styles from './RouteMonitoringPage.module.scss'
 export function RouteMonitoringPage() {
   useDocumentTitle('Monitoramento de viagens')
   const detailsEnabled = useFeatureFlag('gestor_route_details')
-  const result = useAsync(listTrackedTrips)
+  const liveGpsEnabled = useFeatureFlag('gestor_live_gps')
+  const loadTrips = useCallback(
+    () => (liveGpsEnabled ? listLiveTrackedTrips() : listTrackedTrips()),
+    [liveGpsEnabled],
+  )
+  const result = useAsync(loadTrips)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
+  useEffect(() => {
+    if (!liveGpsEnabled || result.status !== 'success') return
+    const timer = window.setInterval(result.reload, 10_000)
+    return () => window.clearInterval(timer)
+  }, [liveGpsEnabled, result.reload, result.status])
   if (result.status === 'loading')
     return <PageSkeleton layout="monitoring" label="Carregando viagens…" />
 
@@ -56,7 +66,11 @@ export function RouteMonitoringPage() {
     <div className={styles.page}>
       <PageHeader
         title="Monitoramento de Viagens"
-        subtitle="Acompanhe deslocamentos e ocorrências da frota com dados demonstrativos."
+        subtitle={
+          liveGpsEnabled
+            ? 'Acompanhe as viagens ativas e a última localização GPS enviada pelo motorista.'
+            : 'Acompanhe deslocamentos e ocorrências da frota com dados demonstrativos.'
+        }
         className={styles.header}
         breadcrumb={<BackLink to="/viagens">Voltar para o Painel de Viagens</BackLink>}
       />

@@ -69,6 +69,13 @@ export const FEATURE_FLAG_REGISTRY: Record<FeatureApp, FeatureFlagDefinition[]> 
       status: 'disponivel',
     },
     {
+      key: 'gestor_live_gps',
+      label: 'Rastreamento GPS ao vivo',
+      description: 'Exibe no mapa a última posição enviada pelo motorista.',
+      defaultValue: false,
+      status: 'em_desenvolvimento',
+    },
+    {
       key: 'gestor_relatorios',
       label: 'Relatórios',
       description: 'Consultas e exportação de relatórios.',
@@ -146,6 +153,13 @@ export const FEATURE_FLAG_REGISTRY: Record<FeatureApp, FeatureFlagDefinition[]> 
       description: 'Simulação de rota e eventos GPS para desenvolvimento.',
       defaultValue: false,
       status: 'disponivel',
+    },
+    {
+      key: 'motorista_live_gps',
+      label: 'Compartilhamento de localização GPS',
+      description: 'Envia a posição do aparelho durante uma viagem ativa.',
+      defaultValue: false,
+      status: 'em_desenvolvimento',
     },
     {
       key: 'motorista_historico',

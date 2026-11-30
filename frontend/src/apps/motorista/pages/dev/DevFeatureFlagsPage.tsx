@@ -115,8 +115,9 @@ export function DevFeatureFlagsPage() {
         </div>
 
         <p className={styles.hint}>
-          As flags “em desenvolvimento” são apenas um inventário e ainda não ativam telas.
-          Exemplo: <code>{'{ "gps_event_simulator": true }'}</code>
+          As flags em desenvolvimento podem ser ativadas para experimentar o fluxo, mas
+          ainda não estão prontas para produção. Exemplo:{' '}
+          <code>{'{ "motorista_live_gps": true }'}</code>
         </p>
       </section>
     </main>

@@ -1,5 +1,6 @@
 import { CarFront, UserRound } from 'lucide-react'
 import { PageSkeleton } from '@/components/PageSkeleton/PageSkeleton'
+import { useCallback, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import { useFeatureFlag } from '@/apps/motorista/features/useFeatureFlags'
 import { Badge } from '@/components/Badge'
@@ -11,7 +12,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { TrackedTripPreview } from './components/TrackedTripMap'
 import { BackLink } from '@/components/BackLink/BackLink'
 import { DEMO_ROUTES } from './services/demoRoutes'
-import { listTrackedTrips } from './services/trackedTripService'
+import { listLiveTrackedTrips, listTrackedTrips } from './services/trackedTripService'
 import {
   getTrackedTripStatusLabel,
   getTrackedTripStatusVariant,
@@ -37,7 +38,12 @@ function InfoCard({ title, rows }: { title: string; rows: [string, string][] }) 
 export function RouteDetailsPage() {
   const { tripId = '' } = useParams()
   const monitoringEnabled = useFeatureFlag('gestor_route_monitoring')
-  const result = useAsync(listTrackedTrips)
+  const liveGpsEnabled = useFeatureFlag('gestor_live_gps')
+  const loadTrips = useCallback(
+    () => (liveGpsEnabled ? listLiveTrackedTrips() : listTrackedTrips()),
+    [liveGpsEnabled],
+  )
+  const result = useAsync(loadTrips)
   const trip =
     result.status === 'success'
       ? result.data.find((item) => item.id === tripId)
@@ -47,6 +53,11 @@ export function RouteDetailsPage() {
   const title = trip ? `Detalhes da Rota #${trip.routeCode}` : 'Detalhes da Rota'
   const isAssigned = Boolean(trip?.driverName && trip.plate)
   useDocumentTitle(title)
+  useEffect(() => {
+    if (!liveGpsEnabled || result.status !== 'success') return
+    const timer = window.setInterval(result.reload, 10_000)
+    return () => window.clearInterval(timer)
+  }, [liveGpsEnabled, result.reload, result.status])
 
   if (result.status === 'loading')
     return <PageSkeleton layout="routeDetails" label="Carregando detalhes da rota…" />
@@ -58,7 +69,9 @@ export function RouteDetailsPage() {
         subtitle={
           details
             ? `Solicitada às ${details.requestedTime} · Prioridade ${details.priority} · Dados demonstrativos`
-            : 'Dados demonstrativos da viagem.'
+            : liveGpsEnabled
+              ? 'Última localização GPS enviada pelo motorista durante a viagem.'
+              : 'Dados demonstrativos da viagem.'
         }
         className={styles.header}
         breadcrumb={

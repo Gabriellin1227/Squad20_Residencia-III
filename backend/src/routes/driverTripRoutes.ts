@@ -6,6 +6,7 @@ import { authorize } from "../middleware/authorization";
 import { createHandler, idFrom } from "../utils/controllerUtils";
 import type { AuthenticatedRequest } from "../auth/session";
 import service from "../service/trips/driverTripService";
+import gpsService from "../service/trips/tripGpsService";
 const router = Router();
 const handle = createHandler("Não foi possível concluir a operação da viagem", {
   noStore: true,
@@ -38,6 +39,13 @@ router.post(
   authorize("viagens:atualizar-proprias"),
   handle((req: AuthenticatedRequest) =>
     service.capture(idFrom(req), req.body, "fim", req.user?.id),
+  ),
+);
+router.post(
+  "/viagens/:id/posicoes",
+  authorize("viagens:atualizar-proprias"),
+  handle((req: AuthenticatedRequest) =>
+    gpsService.reportPosition(idFrom(req), req.body, req.user?.id),
   ),
 );
 router.get(

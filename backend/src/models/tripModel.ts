@@ -68,6 +68,16 @@ export const transitionInTransaction = async (
     motivo: input.motivo ?? null,
     ocorrido_em: updated.atualizado_em,
   });
+  if (input.status === "Finalizada" || input.status === "Cancelada") {
+    const positionTable = await client.query<{ table_name: string | null }>(
+      "SELECT to_regclass('public.viagens_posicoes_atuais')::text AS table_name",
+    );
+    if (positionTable.rows[0]?.table_name)
+      await client.query(
+        "DELETE FROM viagens_posicoes_atuais WHERE viagem_id = $1",
+        [id],
+      );
+  }
   return updated;
 };
 

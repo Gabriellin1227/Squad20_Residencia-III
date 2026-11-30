@@ -158,6 +158,14 @@ export interface TrackedTrip {
   destination: string
   status: TrackedTripStatus
   delayMinutes: number // só conta quando status = 'atrasada'
+  /** Última posição real recebida, ausente nos exemplos demonstrativos. */
+  livePosition?: {
+    lat: number
+    lng: number
+    accuracyMeters: number
+    updatedAt: string
+  } | null
+  gpsTracking?: boolean
 }
 
 /** Resposta planejada de GET /viagens/acompanhamento (ainda não existe no backend). */
@@ -170,4 +178,16 @@ export interface TrackedTripResponse {
   destino: string
   status: string
   atraso_min: number | null
+}
+
+/** Resposta de GET /viagens/acompanhamento. */
+export interface LiveTrackedTripResponse extends Omit<
+  TrackedTripResponse,
+  'codigo_rota'
+> {
+  codigo_rota: string
+  latitude: number | null
+  longitude: number | null
+  accuracy_m: number | null
+  captured_at: string | null
 }

@@ -30,6 +30,8 @@ export type RouteMapVariant = 'detailed' | 'minimal'
 
 export interface RouteMapProps {
   points?: GeoPoint[]
+  /** Localização atual do veículo; quando informada, o mapa acompanha este ponto. */
+  currentPosition?: GeoPoint | null
   /** Texto alternativo do mapa. */
   label: string
   variant?: RouteMapVariant
@@ -64,6 +66,7 @@ function addMarker(map: L.Map, point: GeoPoint, html: string): L.Marker {
 /** Mapa real (Leaflet + OpenStreetMap); a altura é definida pelo pai via `className`. */
 export function RouteMap({
   points = DEMO_ROUTE,
+  currentPosition,
   label,
   variant = 'detailed',
   progress,
@@ -71,24 +74,35 @@ export function RouteMap({
   className,
 }: RouteMapProps) {
   const mapElement = useRef<HTMLElement>(null)
+  const mapRef = useRef<L.Map | null>(null)
+  const currentPositionRef = useRef(currentPosition)
+  const progressRef = useRef(progress)
   const vehicleMarker = useRef<L.Marker | null>(null)
   const [loadingTiles, setLoadingTiles] = useState(false)
-  const isTracking = progress !== undefined
+  const isTracking = progress !== undefined || currentPosition != null
   const isMinimal = variant === 'minimal'
+
+  useEffect(() => {
+    currentPositionRef.current = currentPosition
+    progressRef.current = progress
+  }, [currentPosition, progress])
 
   useEffect(() => {
     const element = mapElement.current
     if (!element) return
 
+    const initialPosition = currentPositionRef.current
+    const initialProgress = progressRef.current
     const map = L.map(element, {
-      center: toLatLng(ARACAJU_CENTER),
-      zoom: INITIAL_ZOOM,
+      center: initialPosition ? toLatLng(initialPosition) : toLatLng(ARACAJU_CENTER),
+      zoom: initialPosition ? 15 : INITIAL_ZOOM,
       zoomControl: false,
       // Roda do mouse e arrasto de um dedo ficam com a página: o mapa não prende o
       // scroll. No celular ele se move com pinça (dois dedos) e pelos botões de zoom.
       scrollWheelZoom: false,
       dragging: !L.Browser.mobile,
     })
+    mapRef.current = map
     L.control
       .zoom({
         position: 'bottomright',
@@ -109,26 +123,31 @@ export function RouteMap({
 
     const latLngs = points.map(toLatLng)
     const lineOptions = { interactive: false }
-    const route = isMinimal
-      ? L.polyline(latLngs, { ...lineOptions, className: styles.routeOutline })
-      : L.polyline(latLngs, {
-          ...lineOptions,
-          className: isTracking ? styles.routeTracking : styles.route,
-        })
-    route.addTo(map)
-    if (isMinimal) {
+    const route =
+      latLngs.length > 1
+        ? L.polyline(
+            latLngs,
+            isMinimal
+              ? { ...lineOptions, className: styles.routeOutline }
+              : {
+                  ...lineOptions,
+                  className: isTracking ? styles.routeTracking : styles.route,
+                },
+          ).addTo(map)
+        : null
+    if (isMinimal && route) {
       // Contorno: traço azul largo com o miolo na cor do fundo por cima.
       L.polyline(latLngs, { ...lineOptions, className: styles.routeOutlineInner }).addTo(
         map,
       )
     }
 
-    const origin = points[0] ?? ARACAJU_CENTER
+    const origin = points[0] ?? initialPosition ?? ARACAJU_CENTER
     const destination = points[points.length - 1] ?? origin
-    if (isMinimal) {
+    if (isMinimal && !initialPosition && latLngs.length > 0) {
       addMarker(map, origin, `<span class="${styles.endOutline}"></span>`)
       addMarker(map, destination, `<span class="${styles.endOutline}"></span>`)
-    } else {
+    } else if (!isMinimal && !initialPosition && latLngs.length > 0) {
       addMarker(map, origin, `<span class="${styles.originMarker}"></span>`)
       addMarker(
         map,
@@ -138,11 +157,20 @@ export function RouteMap({
           : `<span class="${styles.destinationMarker}"></span>`,
       )
     }
-    vehicleMarker.current = isTracking
-      ? addMarker(map, origin, `<span class="${styles.vehicle}">${CAR_SVG}</span>`)
+    const initialVehiclePosition =
+      initialPosition ??
+      (initialProgress === undefined ? null : getPointAlongRoute(points, initialProgress))
+    vehicleMarker.current = initialVehiclePosition
+      ? addMarker(
+          map,
+          initialVehiclePosition,
+          `<span class="${styles.vehicle}">${CAR_SVG}</span>`,
+        )
       : null
 
-    map.fitBounds(route.getBounds(), { padding: [FIT_PADDING_PX, FIT_PADDING_PX] })
+    if (route)
+      map.fitBounds(route.getBounds(), { padding: [FIT_PADDING_PX, FIT_PADDING_PX] })
+    else if (initialPosition) map.setView(toLatLng(initialPosition), 15)
 
     // O mapa precisa remedir os blocos quando o container muda de tamanho (giro do
     // celular, menu lateral abrindo, janela redimensionada).
@@ -156,6 +184,7 @@ export function RouteMap({
       if (observer) observer.disconnect()
       else window.removeEventListener('resize', handleResize)
       vehicleMarker.current = null
+      mapRef.current = null
       tiles.off(tileEvents)
       map.remove()
     }
@@ -164,9 +193,14 @@ export function RouteMap({
   // Roda depois do efeito acima (mesma ordem de declaração), então o marcador do
   // veículo já existe; mover o veículo não recria o mapa.
   useEffect(() => {
-    if (progress === undefined) return
-    vehicleMarker.current?.setLatLng(toLatLng(getPointAlongRoute(points, progress)))
-  }, [progress, points])
+    const nextPosition =
+      currentPosition ??
+      (progress === undefined ? null : getPointAlongRoute(points, progress))
+    if (!nextPosition) return
+    vehicleMarker.current?.setLatLng(toLatLng(nextPosition))
+    if (currentPosition && progress === undefined)
+      mapRef.current?.panTo(toLatLng(currentPosition), { animate: false })
+  }, [currentPosition, progress, points])
 
   return (
     <div className={classNames(styles.map, isMinimal && styles.minimal, className)}>

@@ -116,11 +116,15 @@ test('mostra o carregamento do mapa até o Leaflet terminar de buscar os blocos'
 test('com progresso, coloca o veículo no ponto correspondente do trajeto', () => {
   const { rerender } = render(<RouteMap label="Mapa do veículo" progress={0.5} />)
 
-  expect(markerPositions()).toEqual([ORIGIN, DESTINATION, ORIGIN])
+  const half = getPointAlongRoute(DEMO_ROUTE, 0.5)
+  expect(markerPositions()).toEqual([
+    ORIGIN,
+    DESTINATION,
+    [half.lat, half.lng],
+  ])
   const vehicle = vi.mocked(L.marker).mock.results[2]?.value as unknown as {
     setLatLng: ReturnType<typeof vi.fn>
   }
-  const half = getPointAlongRoute(DEMO_ROUTE, 0.5)
   expect(vehicle.setLatLng).toHaveBeenLastCalledWith([half.lat, half.lng])
 
   rerender(<RouteMap label="Mapa do veículo" progress={1} />)

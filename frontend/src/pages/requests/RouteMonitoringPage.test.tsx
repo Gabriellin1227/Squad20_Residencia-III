@@ -1,10 +1,16 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { RouteMonitoringPage } from './RouteMonitoringPage'
 import * as trackedTripService from './services/trackedTripService'
 import type { TrackedTrip } from './types'
+import {
+  resetDevFeatureFlags,
+  saveDevFeatureFlags,
+} from '@/apps/motorista/features/featureFlags'
+
+afterEach(() => resetDevFeatureFlags())
 
 // A rota fica atrás da flag gestor_route_monitoring (desligada por padrão), então a
 // tela é renderizada direto.
@@ -70,4 +76,40 @@ test('exibe cinco rotas por página e sincroniza a prévia com a lista', async (
   expect(previous).toBeDisabled()
   expect(next).toBeDisabled()
   expect(listTrips).toHaveBeenCalledTimes(1)
+})
+
+test('mostra a última posição real quando o GP Tracker está ativado', async () => {
+  saveDevFeatureFlags({ gestor_live_gps: true })
+  using liveTrips = vi
+    .spyOn(trackedTripService, 'listLiveTrackedTrips')
+    .mockResolvedValue([
+      {
+        id: 'trip-1',
+        routeCode: 'a1b2c3d4',
+        plate: 'ABC-1D23',
+        driverName: 'Motorista Teste',
+        origin: 'Origem não informada',
+        destination: 'Destino não informado',
+        status: 'a_caminho',
+        delayMinutes: 0,
+        gpsTracking: true,
+        livePosition: {
+          lat: -10.93,
+          lng: -37.06,
+          accuracyMeters: 12,
+          updatedAt: '2026-11-30T09:00:00.000Z',
+        },
+      },
+    ])
+  render(
+    <MemoryRouter>
+      <RouteMonitoringPage />
+    </MemoryRouter>,
+  )
+
+  expect(
+    await screen.findByRole('region', { name: 'Mapa GPS da rota #a1b2c3d4' }),
+  ).toBeInTheDocument()
+  expect(screen.getByText(/GPS ao vivo · atualizado às/)).toBeInTheDocument()
+  expect(liveTrips).toHaveBeenCalledOnce()
 })

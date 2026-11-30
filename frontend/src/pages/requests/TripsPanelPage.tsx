@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useCallback, useEffect, useId } from 'react'
 import { PageSkeleton } from '@/components/PageSkeleton/PageSkeleton'
 import { Link } from 'react-router-dom'
 import { useFeatureFlag } from '@/apps/motorista/features/useFeatureFlags'
@@ -13,7 +13,7 @@ import { QuickActionCard } from './components/QuickActionCard'
 import type { QuickActionCardProps } from './components/QuickActionCard'
 import { TrackedTripCard } from './components/TrackedTripCard'
 import { listPendingRequests } from './services/requestApi'
-import { listTrackedTrips } from './services/trackedTripService'
+import { listLiveTrackedTrips, listTrackedTrips } from './services/trackedTripService'
 import { formatTripCount } from './utils/tripsPanelRules'
 import styles from './TripsPanelPage.module.scss'
 
@@ -47,11 +47,21 @@ const QUICK_ACTIONS: QuickActionCardProps[] = [
 export function TripsPanelPage() {
   const monitoringEnabled = useFeatureFlag('gestor_route_monitoring')
   const detailsEnabled = useFeatureFlag('gestor_route_details')
+  const liveGpsEnabled = useFeatureFlag('gestor_live_gps')
   useDocumentTitle('Painel de Viagens')
   const quickActionsId = useId()
   const tripsId = useId()
   const pendingRequests = useAsync(loadPendingRequests)
-  const trips = useAsync(listTrackedTrips)
+  const loadTrips = useCallback(
+    () => (liveGpsEnabled ? listLiveTrackedTrips() : listTrackedTrips()),
+    [liveGpsEnabled],
+  )
+  const trips = useAsync(loadTrips)
+  useEffect(() => {
+    if (!liveGpsEnabled || trips.status !== 'success') return
+    const timer = window.setInterval(trips.reload, 10_000)
+    return () => window.clearInterval(timer)
+  }, [liveGpsEnabled, trips.reload, trips.status])
 
   if (pendingRequests.status === 'loading' || trips.status === 'loading')
     return <PageSkeleton layout="trips" label="Carregando painel de viagens" />
@@ -142,9 +152,11 @@ export function TripsPanelPage() {
             />
           )}
         </div>
-        <p className={styles.demoNote}>
-          Demonstração: as rotas abaixo são exemplos até a integração com o rastreamento.
-        </p>
+        {!liveGpsEnabled && (
+          <p className={styles.demoNote}>
+            Demonstração: as rotas abaixo são exemplos até a integração com o rastreamento.
+          </p>
+        )}
         {renderTrips()}
       </section>
     </div>

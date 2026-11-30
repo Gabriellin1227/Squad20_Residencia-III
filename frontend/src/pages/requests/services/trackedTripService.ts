@@ -1,5 +1,11 @@
 import { TRACKED_TRIP_STATUSES } from '../types'
-import type { TrackedTrip, TrackedTripResponse, TrackedTripStatus } from '../types'
+import { api } from '@/service/api'
+import type {
+  LiveTrackedTripResponse,
+  TrackedTrip,
+  TrackedTripResponse,
+  TrackedTripStatus,
+} from '../types'
 
 /*
  * DADOS DEMONSTRATIVOS. O backend ainda não tem um endpoint de viagens em
@@ -58,7 +64,9 @@ function toStatus(value: string): TrackedTripStatus {
   return TRACKED_TRIP_STATUSES.find((status) => status === value) ?? 'programada'
 }
 
-function toTrackedTrip(row: TrackedTripResponse): TrackedTrip {
+function toTrackedTrip(
+  row: TrackedTripResponse | LiveTrackedTripResponse,
+): TrackedTrip {
   return {
     id: row.id,
     routeCode: String(row.codigo_rota),
@@ -77,4 +85,28 @@ export async function listTrackedTrips(): Promise<TrackedTrip[]> {
     setTimeout(() => resolve(MOCK_TRACKED_TRIPS), MOCK_DELAY_MS),
   )
   return rows.map(toTrackedTrip)
+}
+
+/** GET /viagens/acompanhamento — viagens ativas e última posição GPS recebida. */
+export async function listLiveTrackedTrips(): Promise<TrackedTrip[]> {
+  const rows = (
+    await api<{ message: LiveTrackedTripResponse[] }>('/viagens/acompanhamento')
+  ).message
+  return rows.map((row) => ({
+    ...toTrackedTrip(row),
+    routeCode: row.codigo_rota,
+    gpsTracking: true,
+    livePosition:
+      row.latitude === null ||
+      row.longitude === null ||
+      row.accuracy_m === null ||
+      row.captured_at === null
+        ? null
+        : {
+            lat: row.latitude,
+            lng: row.longitude,
+            accuracyMeters: row.accuracy_m,
+            updatedAt: row.captured_at,
+          },
+  }))
 }
